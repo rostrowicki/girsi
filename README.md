@@ -1,6 +1,6 @@
 # girsi
 
-Twitch-focused IRC client in Go (see `001-implementation-plan.md`). Current state: full-screen TUI and line-mode CLI (M0–M5).
+Twitch-focused IRC client in Go (see `001-implementation-plan.md`). Current state: full-screen TUI, line-mode CLI and web UI (M0–M6).
 
 ## Quick start
 
@@ -10,6 +10,14 @@ go run ./cmd/girsi -nick your_login -join some_channel
 ```
 
 Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→` cycle windows, `Alt+1..9` jump, `PgUp/PgDn` (or `Ctrl+U/D`) scroll, `↑/↓` input history, `Ctrl+C` quit. `/win N`, `/win #channel` switch windows; `/help` lists commands. Use `-plain` for a line-mode client (pipes/logging).
+
+## Web UI
+
+```powershell
+go run ./cmd/girsi ui -nick your_login -join some_channel   # or use the config file
+```
+
+Prints `http://127.0.0.1:<port>/?t=<token>`; open it once to get a session cookie. The server listens on loopback only (`-listen` must be a loopback IP), checks `Host`/`Origin`, and the token changes on every start. Same commands as the TUI; `Alt+1..9` switches windows. Emotes load from Twitch's CDN.
 
 ## Config
 

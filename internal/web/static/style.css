@@ -1,0 +1,30 @@
+:root { color-scheme: dark; --bg:#0e0e10; --panel:#18181b; --fg:#efeff1; --dim:#8b8b94; --accent:#9147ff; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 ui-monospace, Consolas, Menlo, monospace; }
+#app { display: flex; height: 100%; }
+#windows { width: 200px; background: var(--panel); overflow-y: auto; padding: 6px 0; flex: none; }
+#windows button { display: flex; justify-content: space-between; width: 100%; padding: 4px 10px; background: none; border: 0; color: var(--dim); font: inherit; text-align: left; cursor: pointer; }
+#windows button:hover { background: #26262c; }
+#windows button.current { background: var(--accent); color: #fff; }
+#windows button.unread { color: #e6c229; }
+#windows button.hl { color: #ff6bd6; font-weight: bold; }
+#windows .badge { margin-left: 8px; }
+#windows .net { color: var(--dim); padding: 8px 10px 2px; font-size: 12px; text-transform: uppercase; }
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#title { padding: 6px 10px; background: var(--panel); display: flex; gap: 10px; }
+.conn.on { color: #2ecc71; } .conn.off { color: #e74c3c; }
+#log { flex: 1; overflow-y: auto; padding: 6px 10px; }
+.line { white-space: pre-wrap; word-break: break-word; }
+.ts { color: var(--dim); margin-right: 6px; }
+.nick { font-weight: bold; }
+.own .nick { color: #4dd0e1; }
+.notice { color: #4dd0e1; font-style: italic; }
+.status { color: #2ecc71; }
+.error { color: #ff5555; font-weight: bold; }
+.hl .text { color: #ff6bd6; font-weight: bold; }
+.mark { color: var(--dim); }
+.bits { color: var(--dim); }
+img.emote { height: 1.4em; vertical-align: middle; }
+#form { padding: 8px 10px; background: var(--panel); }
+#input { width: 100%; padding: 8px; background: var(--bg); color: var(--fg); border: 1px solid #333; border-radius: 4px; font: inherit; }
+#input:focus { outline: 1px solid var(--accent); }

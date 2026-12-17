@@ -18,6 +18,7 @@ import (
 	"girsi/internal/config"
 	"girsi/internal/core"
 	"girsi/internal/tui"
+	"girsi/internal/web"
 )
 
 type listFlag []string
@@ -31,7 +32,13 @@ func main() {
 	nick := flag.String("nick", "", "quick start: Twitch login name; defines chatnet \"twitch\" (token from GIRSI_TOKEN)")
 	flag.Var(&channels, "join", "quick start: channel to join (repeatable)")
 	plain := flag.Bool("plain", false, "line mode instead of the full-screen TUI (for pipes and logging)")
-	flag.Parse()
+	listen := flag.String("listen", "127.0.0.1:0", "ui: loopback address for the web server")
+	args := os.Args[1:]
+	uiMode := len(args) > 0 && args[0] == "ui"
+	if uiMode {
+		args = args[1:]
+	}
+	flag.CommandLine.Parse(args)
 
 	if *cfgPath == "" {
 		p, err := config.DefaultPath()
@@ -67,6 +74,12 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if uiMode {
+		if err := runUI(ctx, stop, c, *listen); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if !*plain {
 		c.Start(ctx)
 		defer c.Close()
@@ -76,6 +89,19 @@ func main() {
 		return
 	}
 	runPlain(ctx, c)
+}
+
+func runUI(ctx context.Context, stop context.CancelFunc, c *core.Core, listen string) error {
+	srv, err := web.New(c, stop)
+	if err != nil {
+		return err
+	}
+	c.Start(ctx)
+	defer c.Close()
+	return srv.ListenAndServe(ctx, listen, func(u string) {
+		fmt.Println("girsi web UI (Ctrl+C to stop):")
+		fmt.Println("  " + u)
+	})
 }
 
 func runPlain(ctx context.Context, c *core.Core) {

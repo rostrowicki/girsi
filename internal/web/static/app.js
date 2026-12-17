@@ -1,0 +1,197 @@
+"use strict";
+// girsi web UI. All remote text is inserted with textContent / createTextNode, never innerHTML.
+
+const MAX_LINES = 1000;
+const MARKS = [["broadcaster", "~"], ["moderator", "@"], ["vip", "%"], ["subscriber", "+"], ["founder", "+"]];
+const PALETTE = ["#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"];
+
+const $ = (id) => document.getElementById(id);
+const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0 };
+
+const key = (w) => w.net + "\n" + w.name;
+const same = (a, b) => a && b && a.net === b.net && a.name === b.name;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) { document.body.textContent = "Session expired: reopen the URL printed by `girsi ui`."; throw new Error("unauthorized"); }
+  return res.status === 204 ? null : res.json();
+}
+
+function nickColor(color, nick) {
+  if (/^#[0-9A-Fa-f]{6}$/.test(color || "")) return color;
+  let h = 2166136261;
+  for (const ch of (nick || "").toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return PALETTE[h % PALETTE.length];
+}
+
+function span(cls, text) {
+  const s = document.createElement("span");
+  if (cls) s.className = cls;
+  if (text !== undefined) s.textContent = text;
+  return s;
+}
+
+// Renders message text, replacing emote ranges (rune offsets) with images from Twitch's CDN.
+function renderText(text, emotes) {
+  const out = span("text");
+  const runes = Array.from(text);
+  let pos = 0;
+  for (const e of emotes || []) {
+    if (e.start < pos || e.end >= runes.length || !/^[A-Za-z0-9_]+$/.test(e.id)) continue;
+    out.append(runes.slice(pos, e.start).join(""));
+    const img = document.createElement("img");
+    img.className = "emote";
+    img.alt = runes.slice(e.start, e.end + 1).join("");
+    img.title = img.alt;
+    img.src = "https://static-cdn.jtvnw.net/emoticons/v2/" + e.id + "/default/dark/1.0";
+    out.append(img);
+    pos = e.end + 1;
+  }
+  out.append(runes.slice(pos).join(""));
+  return out;
+}
+
+function renderLine(l) {
+  const row = document.createElement("div");
+  row.className = "line " + l.kind + (l.highlight ? " hl" : "");
+  const d = new Date(l.time);
+  row.append(span("ts", String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")));
+  const marks = (l.badges || []).map((b) => (MARKS.find((m) => m[0] === b.name) || [, ""])[1]).join("");
+  const nick = () => { const n = span("nick", l.nick); n.style.color = l.kind.startsWith("own") ? "" : nickColor(l.color, l.nick); return n; };
+  switch (l.kind) {
+    case "chat": case "own":
+      row.append(span("mark", "<" + marks), nick(), span("mark", "> "), renderText(l.text, l.emotes));
+      break;
+    case "action": case "ownaction":
+      row.append(span("mark", "* " + marks), nick(), " ", renderText(l.text, l.emotes));
+      break;
+    case "error": row.append("!!! " + l.text); break;
+    default: row.append("-!- " + l.text);
+  }
+  if (l.bits) row.append(span("bits", " [" + l.bits + " bits]"));
+  return row;
+}
+
+function atBottom() { const el = $("log"); return el.scrollHeight - el.scrollTop - el.clientHeight < 40; }
+
+function appendLine(l) {
+  const log = $("log"), stick = atBottom();
+  log.append(renderLine(l));
+  while (log.childElementCount > MAX_LINES) log.firstElementChild.remove();
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+
+async function loadLines() {
+  const w = state.cur;
+  if (!w) return;
+  const lines = await api("/api/lines?net=" + encodeURIComponent(w.net) + "&name=" + encodeURIComponent(w.name));
+  if (!same(w, state.cur)) return; // switched while loading
+  const log = $("log");
+  log.replaceChildren(...lines.map(renderLine));
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderWindows() {
+  const nav = $("windows");
+  nav.replaceChildren();
+  let lastNet = null;
+  state.windows.forEach((w, i) => {
+    if (w.net !== lastNet) { nav.append(span("net", w.net)); lastNet = w.net; }
+    const b = document.createElement("button");
+    b.className = (same(w, state.cur) ? "current " : "") + (w.highlights ? "hl" : w.unread ? "unread" : "");
+    b.append(span("", (i + 1) + ":" + (w.name === "(status)" ? "status" : w.name)));
+    if (w.highlights) b.append(span("badge", "!" + w.highlights));
+    else if (w.unread) b.append(span("badge", "+" + w.unread));
+    b.onclick = () => switchTo(w);
+    nav.append(b);
+  });
+  const w = state.cur;
+  $("wintitle").textContent = w ? w.net + " " + w.name : "";
+  const on = w && state.connected[w.net];
+  $("conn").textContent = on ? "connected" : "offline";
+  $("conn").className = "conn " + (on ? "on" : "off");
+}
+
+async function refreshState() {
+  const s = await api("/api/state");
+  state.windows = s.windows;
+  state.connected = s.connected;
+  if (!state.cur || !state.windows.some((w) => same(w, state.cur))) {
+    state.cur = state.windows.find((w) => w.name.startsWith("#")) || state.windows[0] || null;
+    renderWindows();
+    await loadLines();
+  }
+  renderWindows();
+}
+
+async function switchTo(w) {
+  if (same(w, state.cur)) return;
+  state.cur = { net: w.net, name: w.name };
+  const info = state.windows.find((x) => same(x, w));
+  if (info) { info.unread = 0; info.highlights = 0; }
+  renderWindows();
+  api("/api/read", { net: w.net, name: w.name });
+  await loadLines();
+  $("input").focus();
+}
+
+function onEvent(ev) {
+  const w = { net: ev.net, name: ev.name };
+  switch (ev.kind) {
+    case "line": {
+      if (same(w, state.cur)) {
+        appendLine(ev.line);
+        api("/api/read", w);
+      } else {
+        const info = state.windows.find((x) => same(x, w));
+        const own = ev.line.kind === "own" || ev.line.kind === "ownaction" || ev.line.kind === "status";
+        if (info && !own) { info.unread++; if (ev.line.highlight) info.highlights++; renderWindows(); }
+      }
+      break;
+    }
+    case "opened": case "closed": case "network": refreshState(); break;
+  }
+}
+
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => refreshState().then(loadLines);
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  es.onerror = () => { $("conn").textContent = "reconnecting..."; $("conn").className = "conn off"; };
+}
+
+function localWin(arg) {
+  const a = arg.trim().toLowerCase();
+  const n = /^\d+$/.test(a) ? parseInt(a, 10) : 0;
+  const w = n ? state.windows[n - 1] : state.windows.find((x) => x.name.toLowerCase() === a || x.name.toLowerCase() === "#" + a);
+  if (w) switchTo(w);
+  else if (state.cur) appendLine({ time: new Date().toISOString(), kind: "error", text: "no such window: " + arg });
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("input"), text = input.value.trim();
+  input.value = "";
+  if (!text || !state.cur) return;
+  if (state.history[state.history.length - 1] !== text) state.history.push(text);
+  state.histPos = state.history.length;
+  const m = /^\/win(?:dow)?\s+(.+)$/.exec(text);
+  if (m) { localWin(m[1]); return; }
+  const res = await api("/api/exec", { net: state.cur.net, name: state.cur.name, text });
+  if (res && res.quit) document.body.textContent = "girsi has exited.";
+});
+
+$("input").addEventListener("keydown", (e) => {
+  if (e.altKey && /^[1-9]$/.test(e.key)) { const w = state.windows[+e.key - 1]; if (w) { e.preventDefault(); switchTo(w); } return; }
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  if (!state.history.length) return;
+  state.histPos = Math.min(Math.max(state.histPos + (e.key === "ArrowUp" ? -1 : 1), 0), state.history.length);
+  e.target.value = state.history[state.histPos] || "";
+});
+
+refreshState().then(connect);

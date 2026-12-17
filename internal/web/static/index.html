@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>girsi</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav id="windows" aria-label="Windows"></nav>
+  <main>
+    <header id="title"><span id="conn" class="conn off">offline</span><span id="wintitle"></span></header>
+    <div id="log" role="log" aria-live="polite"></div>
+    <form id="form" autocomplete="off">
+      <input id="input" maxlength="500" placeholder="Message or /command (try /help)" autofocus>
+    </form>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
