@@ -1,8 +1,9 @@
-// Command girsi is a Twitch-focused IRC client. This is the headless M0-M2 build:
-// it connects, joins channels and prints chat to stdout.
+// Command girsi is a Twitch-focused IRC client. This is the line-mode build: it loads the
+// config, connects, prints chat and reads commands from stdin (the TUI comes in M5).
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -10,67 +11,138 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
-	"time"
 
-	"girsi/internal/conn"
-	"girsi/internal/irc"
-	"girsi/internal/twitch"
+	"girsi/internal/chatlog"
+	"girsi/internal/config"
+	"girsi/internal/core"
 )
 
 type listFlag []string
 
 func (l *listFlag) String() string     { return strings.Join(*l, ",") }
-func (l *listFlag) Set(v string) error { *l = append(*l, normChannel(v)); return nil }
-
-func normChannel(c string) string {
-	c = strings.ToLower(strings.TrimSpace(c))
-	if !strings.HasPrefix(c, "#") {
-		c = "#" + c
-	}
-	return c
-}
+func (l *listFlag) Set(v string) error { *l = append(*l, config.NormalizeChannel(v)); return nil }
 
 func main() {
 	var channels listFlag
-	nick := flag.String("nick", os.Getenv("GIRSI_NICK"), "Twitch login name (or GIRSI_NICK)")
-	addr := flag.String("addr", "irc.chat.twitch.tv:6697", "server address")
-	noTLS := flag.Bool("no-tls", false, "disable TLS")
-	flag.Var(&channels, "join", "channel to join (repeatable)")
+	cfgPath := flag.String("config", "", "config file (default: user config dir, girsi/config.toml)")
+	nick := flag.String("nick", "", "quick start: Twitch login name; defines chatnet \"twitch\" (token from GIRSI_TOKEN)")
+	flag.Var(&channels, "join", "quick start: channel to join (repeatable)")
 	flag.Parse()
 
-	token := os.Getenv("GIRSI_TOKEN") // env only, so it does not show up in process listings
-	if *nick == "" || token == "" {
-		log.Fatal("nick (-nick/GIRSI_NICK) and token (GIRSI_TOKEN) are required")
+	if *cfgPath == "" {
+		p, err := config.DefaultPath()
+		if err != nil {
+			log.Fatal(err)
+		}
+		*cfgPath = p
 	}
-	if !strings.HasPrefix(token, "oauth:") {
-		token = "oauth:" + token
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Fatal(err)
 	}
+	if *nick != "" {
+		if cfg.Chatnets == nil {
+			cfg.Chatnets = map[string]config.Chatnet{}
+		}
+		cfg.Chatnets["twitch"] = config.Chatnet{
+			Nick: strings.ToLower(*nick), Address: config.DefaultAddress, TokenEnv: config.DefaultTokenEnv,
+			Autoconnect: true, Channels: channels,
+		}
+	}
+	if len(cfg.Chatnets) == 0 {
+		log.Fatalf("no chatnets configured in %s; use -nick/-join or create the config file", *cfgPath)
+	}
+
+	opts := core.Options{}
+	if cfg.LogDir != "" {
+		lg := chatlog.New(cfg.LogDir)
+		defer lg.Close()
+		opts.Logger = lg
+	}
+	c := core.New(cfg, opts)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	events, cancel := c.Subscribe()
+	defer cancel()
+	c.Start(ctx)
+	defer c.Close()
 
-	c := conn.New(conn.Config{
-		Addr: *addr, TLS: !*noTLS, Nick: strings.ToLower(*nick), Pass: token,
-		Caps:     twitch.Caps,
-		Channels: channels,
-		Logf:     func(f string, a ...any) { log.Printf(f, a...) },
-	})
-	err := c.Run(ctx, printMessage)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Fatal(err)
+	current := firstWindow(c)
+	go func() {
+		for ev := range events {
+			if ev.Kind == core.EvLine {
+				fmt.Printf("%s [%s/%s] %s\n", ev.Line.Time.Format("15:04:05"), ev.Window.Net, ev.Window.Name, ev.Line.Plain())
+			}
+		}
+	}()
+
+	lines := make(chan string)
+	go func() {
+		in := bufio.NewScanner(os.Stdin)
+		for in.Scan() {
+			lines <- in.Text()
+		}
+		close(lines)
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case l, ok := <-lines:
+			if !ok {
+				<-ctx.Done()
+				return
+			}
+			if next, handled := switchWindow(c, l); handled {
+				if next != (core.WindowID{}) {
+					current = next
+					c.MarkRead(current)
+					fmt.Printf("-- window: %s/%s\n", current.Net, current.Name)
+				}
+				continue
+			}
+			if err := c.Exec(ctx, current, l); errors.Is(err, core.ErrQuit) {
+				return
+			}
+		}
 	}
 }
 
-func printMessage(m *irc.Message) {
-	ev := twitch.Decode(m)
-	line := twitch.Format(ev)
-	if line == "" {
-		return
+func firstWindow(c *core.Core) core.WindowID {
+	ws := c.Windows()
+	for _, w := range ws {
+		if w.ID.IsChannel() {
+			return w.ID
+		}
 	}
-	ts := time.Now()
-	if c, ok := ev.(twitch.Chat); ok {
-		ts = c.Time
+	return ws[0].ID
+}
+
+// switchWindow handles "/win", "/win N" and "/win #channel"; bare "/win" lists the windows.
+func switchWindow(c *core.Core, input string) (next core.WindowID, handled bool) {
+	cmd, arg, _ := strings.Cut(strings.TrimSpace(input), " ")
+	if cmd != "/win" && cmd != "/window" {
+		return core.WindowID{}, false
 	}
-	fmt.Printf("%s %s\n", ts.Format("15:04:05"), line)
+	ws := c.Windows()
+	arg = strings.TrimSpace(arg)
+	if arg == "" {
+		for i, w := range ws {
+			fmt.Printf("  %d. %s/%s (unread %d, highlights %d)\n", i+1, w.ID.Net, w.ID.Name, w.Unread, w.Highlights)
+		}
+		return core.WindowID{}, true
+	}
+	if n, err := strconv.Atoi(arg); err == nil && n >= 1 && n <= len(ws) {
+		return ws[n-1].ID, true
+	}
+	for _, w := range ws {
+		if strings.EqualFold(w.ID.Name, arg) || strings.EqualFold(w.ID.Name, "#"+arg) {
+			return w.ID, true
+		}
+	}
+	fmt.Println("-- no such window")
+	return core.WindowID{}, true
 }

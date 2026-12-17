@@ -34,12 +34,33 @@ func Format(ev Event) string {
 			return fmt.Sprintf("%s * %s%s %s%s", e.Channel, BadgeMarks(e.Badges), e.DisplayName, e.Text, bits)
 		}
 		return fmt.Sprintf("%s <%s%s> %s%s", e.Channel, BadgeMarks(e.Badges), e.DisplayName, e.Text, bits)
+	}
+	text := Describe(ev)
+	if text == "" {
+		return ""
+	}
+	ch := ""
+	switch e := ev.(type) {
 	case Notice:
-		ch := e.Channel
-		if ch == "" {
-			ch = "*"
-		}
-		return fmt.Sprintf("%s -!- %s", ch, e.Text)
+		ch = e.Channel
+	case UserNotice:
+		ch = e.Channel
+	case ClearChat:
+		ch = e.Channel
+	case ClearMsg:
+		ch = e.Channel
+	}
+	if ch == "" {
+		ch = "*"
+	}
+	return ch + " -!- " + text
+}
+
+// Describe returns the human-readable text of a non-chat event, without channel or timestamp.
+func Describe(ev Event) string {
+	switch e := ev.(type) {
+	case Notice:
+		return e.Text
 	case UserNotice:
 		s := e.SystemMsg
 		if s == "" {
@@ -48,20 +69,20 @@ func Format(ev Event) string {
 		if e.Text != "" {
 			s += ": " + e.Text
 		}
-		return fmt.Sprintf("%s -!- %s", e.Channel, s)
+		return s
 	case ClearChat:
 		switch {
 		case e.Target == "":
-			return fmt.Sprintf("%s -!- chat was cleared", e.Channel)
+			return "chat was cleared"
 		case e.Duration > 0:
-			return fmt.Sprintf("%s -!- %s was timed out for %s", e.Channel, e.Target, e.Duration)
+			return fmt.Sprintf("%s was timed out for %s", e.Target, e.Duration)
 		default:
-			return fmt.Sprintf("%s -!- %s was banned", e.Channel, e.Target)
+			return fmt.Sprintf("%s was banned", e.Target)
 		}
 	case ClearMsg:
-		return fmt.Sprintf("%s -!- message from %s was deleted: %s", e.Channel, e.Login, e.Text)
+		return fmt.Sprintf("message from %s was deleted: %s", e.Login, e.Text)
 	case Reconnect:
-		return "-!- server requested reconnect"
+		return "server requested reconnect"
 	}
 	return ""
 }

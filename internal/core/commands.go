@@ -1,0 +1,201 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"girsi/internal/config"
+	"girsi/internal/conn"
+)
+
+// ErrQuit is returned by Exec for /quit after all networks were disconnected.
+var ErrQuit = errors.New("quit")
+
+const helpText = `Commands:
+  /connect [net]        connect a chatnet (default: current)
+  /disconnect [net]     disconnect a chatnet
+  /join #channel        join a channel
+  /part [#channel]      leave a channel (default: current)
+  /msg #channel text    send a message to a channel
+  /me text              send an action to the current channel
+  /say text             send text literally (even if it starts with /)
+  /raw line             send a raw IRC line
+  /quit                 disconnect everything and exit
+Typing text without a leading / sends it to the current channel.`
+
+// Exec runs user input typed in window id: a /command or a chat message.
+// Errors are returned and also logged to the window as an error line.
+func (c *Core) Exec(ctx context.Context, id WindowID, input string) error {
+	err := c.exec(ctx, id, strings.TrimSpace(input))
+	if err != nil && !errors.Is(err, ErrQuit) {
+		c.addLine(id, Line{Kind: LineError, Text: err.Error()})
+	}
+	return err
+}
+
+func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
+	if input == "" {
+		return nil
+	}
+	if !strings.HasPrefix(input, "/") || strings.HasPrefix(input, "//") {
+		return c.say(ctx, id, id.Name, strings.TrimPrefix(input, "/"), false)
+	}
+	cmd, args, _ := strings.Cut(input[1:], " ")
+	args = strings.TrimSpace(args)
+	switch strings.ToLower(cmd) {
+	case "connect":
+		return c.Connect(orDefault(args, id.Net))
+	case "disconnect":
+		return c.Disconnect(orDefault(args, id.Net))
+	case "join", "j":
+		if args == "" {
+			return errors.New("usage: /join #channel")
+		}
+		return c.join(ctx, id.Net, args)
+	case "part", "leave":
+		return c.part(ctx, id, orDefault(args, id.Name))
+	case "msg":
+		target, text, _ := strings.Cut(args, " ")
+		if target == "" || strings.TrimSpace(text) == "" {
+			return errors.New("usage: /msg #channel text")
+		}
+		return c.say(ctx, id, config.NormalizeChannel(target), strings.TrimSpace(text), false)
+	case "me":
+		if args == "" {
+			return errors.New("usage: /me text")
+		}
+		return c.say(ctx, id, id.Name, args, true)
+	case "say":
+		return c.say(ctx, id, id.Name, args, false)
+	case "raw", "quote":
+		if args == "" {
+			return errors.New("usage: /raw line")
+		}
+		cl, err := c.client(id.Net)
+		if err != nil {
+			return err
+		}
+		return cl.Send(ctx, args)
+	case "help":
+		for _, l := range strings.Split(helpText, "\n") {
+			c.addLine(id, Line{Kind: LineStatus, Text: l})
+		}
+		return nil
+	case "quit", "exit":
+		c.Close()
+		return ErrQuit
+	}
+	return fmt.Errorf("unknown command /%s (try /help; use /say to send text starting with /)", cmd)
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func (c *Core) client(net string) (*conn.Client, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := c.nets[net]
+	if n == nil {
+		return nil, fmt.Errorf("unknown chatnet %q", net)
+	}
+	if n.client == nil {
+		return nil, fmt.Errorf("%s is not connected (use /connect)", net)
+	}
+	return n.client, nil
+}
+
+func (c *Core) say(ctx context.Context, from WindowID, target, text string, action bool) error {
+	if !strings.HasPrefix(target, "#") {
+		return errors.New("no channel here: switch to a channel window or use /msg #channel text")
+	}
+	if text == "" {
+		return nil
+	}
+	cl, err := c.client(from.Net)
+	if err != nil {
+		return err
+	}
+	wire := text
+	if action {
+		wire = "\x01ACTION " + text + "\x01"
+	}
+	if err := cl.Say(ctx, target, wire); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	nick := c.nets[from.Net].cfg.Nick
+	c.mu.Unlock()
+	kind := LineOwn
+	if action {
+		kind = LineOwnAction
+	}
+	// Twitch does not echo own messages back, so add them locally.
+	c.addLine(WindowID{from.Net, target}, Line{Kind: kind, Nick: nick, Text: text})
+	return nil
+}
+
+func (c *Core) join(ctx context.Context, net, channel string) error {
+	channel = config.NormalizeChannel(channel)
+	if len(channel) < 2 || strings.ContainsAny(channel, " ,\r\n") {
+		return fmt.Errorf("invalid channel %q", channel)
+	}
+	c.mu.Lock()
+	n := c.nets[net]
+	if n == nil {
+		c.mu.Unlock()
+		return fmt.Errorf("unknown chatnet %q", net)
+	}
+	known := false
+	for _, ch := range n.channels {
+		known = known || ch == channel
+	}
+	if !known {
+		n.channels = append(n.channels, channel)
+	}
+	cl := n.client
+	c.window(WindowID{net, channel}, true)
+	c.mu.Unlock()
+	if cl != nil {
+		return cl.Join(ctx, channel)
+	}
+	return nil // joined on next /connect
+}
+
+func (c *Core) part(ctx context.Context, id WindowID, channel string) error {
+	channel = config.NormalizeChannel(channel)
+	if !strings.HasPrefix(channel, "#") || channel == "#" {
+		return errors.New("usage: /part #channel")
+	}
+	c.mu.Lock()
+	n := c.nets[id.Net]
+	if n == nil {
+		c.mu.Unlock()
+		return fmt.Errorf("unknown chatnet %q", id.Net)
+	}
+	for i, ch := range n.channels {
+		if ch == channel {
+			n.channels = append(n.channels[:i], n.channels[i+1:]...)
+			break
+		}
+	}
+	cl := n.client
+	wid := WindowID{id.Net, channel}
+	for i, w := range c.windows {
+		if w.id == wid {
+			c.windows = append(c.windows[:i], c.windows[i+1:]...)
+			break
+		}
+	}
+	c.mu.Unlock()
+	c.emit(Event{Kind: EvWindowClosed, Window: wid})
+	if cl != nil {
+		return cl.Part(ctx, channel)
+	}
+	return nil
+}

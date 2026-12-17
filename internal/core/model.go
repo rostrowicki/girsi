@@ -1,0 +1,101 @@
+// Package core holds girsi's session state (networks, windows, scrollback), the event bus
+// and the command dispatcher shared by the CLI and web front-ends.
+package core
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"girsi/internal/twitch"
+)
+
+// StatusWindow is the name of the per-network window for connection and server messages.
+const StatusWindow = "(status)"
+
+const scrollback = 1000
+
+type WindowID struct{ Net, Name string }
+
+func (id WindowID) IsChannel() bool { return strings.HasPrefix(id.Name, "#") }
+
+type LineKind int
+
+const (
+	LineChat LineKind = iota
+	LineAction
+	LineOwn
+	LineOwnAction
+	LineNotice // server/room notices, moderation events, subs
+	LineStatus // client status and command output
+	LineError
+)
+
+type Line struct {
+	Time      time.Time
+	Kind      LineKind
+	Nick      string // display name for chat lines
+	Color     string
+	Badges    []twitch.Badge
+	Emotes    []twitch.Emote
+	Text      string
+	Bits      int
+	Highlight bool
+}
+
+// Plain renders the line without timestamp.
+func (l Line) Plain() string {
+	marks := twitch.BadgeMarks(l.Badges)
+	switch l.Kind {
+	case LineChat, LineOwn:
+		s := "<" + marks + l.Nick + "> " + l.Text
+		if l.Bits > 0 {
+			s += " [bits: " + itoa(l.Bits) + "]"
+		}
+		return s
+	case LineAction, LineOwnAction:
+		return "* " + marks + l.Nick + " " + l.Text
+	case LineError:
+		return "!!! " + l.Text
+	default:
+		return "-!- " + l.Text
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+type window struct {
+	id         WindowID
+	lines      []Line
+	unread     int
+	highlights int
+}
+
+func (w *window) add(l Line) {
+	if len(w.lines) >= scrollback {
+		w.lines = append(w.lines[:0], w.lines[len(w.lines)-scrollback+1:]...)
+	}
+	w.lines = append(w.lines, l)
+}
+
+// WindowInfo is a read-only snapshot of a window.
+type WindowInfo struct {
+	ID         WindowID
+	Unread     int
+	Highlights int
+}
+
+type EventKind int
+
+const (
+	EvLine EventKind = iota
+	EvWindowOpened
+	EvWindowClosed
+	EvNetwork // connection state of Window.Net changed
+)
+
+type Event struct {
+	Kind   EventKind
+	Window WindowID
+	Line   Line // EvLine only
+}
