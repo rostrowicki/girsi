@@ -106,6 +106,22 @@ func TestJoinSwitchesToNewWindow(t *testing.T) {
 	}
 }
 
+func TestAltNTogglesMemberPanel(t *testing.T) {
+	m, _ := testModel(t)
+	if m.cur.Name != "#a" || m.nickPanel() {
+		t.Fatalf("cur %v panel %v", m.cur, m.nickPanel())
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}, Alt: true})
+	got := next.(Model)
+	if !got.nickPanel() || got.vp.Width != 80-nickPanelWidth || !strings.Contains(got.View(), "0 here") {
+		t.Fatalf("panel not shown: width %d", got.vp.Width)
+	}
+	got.switchTo(core.WindowID{Net: "twitch", Name: core.StatusWindow})
+	if got.vp.Width != 80 {
+		t.Fatalf("status window must use full width, got %d", got.vp.Width)
+	}
+}
+
 func TestAltWLeavesChannel(t *testing.T) {
 	m, _ := testModel(t)
 	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}, Alt: true})

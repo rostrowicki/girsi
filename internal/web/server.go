@@ -98,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	mux.HandleFunc("POST /api/config", s.handleConfigSet)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
+	mux.HandleFunc("GET /api/nicks", s.handleNicks)
 	return s.guard(mux)
 }
 
@@ -217,6 +218,14 @@ func (s *Server) handleLines(w http.ResponseWriter, r *http.Request) {
 		out[i] = toLineDTO(l)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleNicks(w http.ResponseWriter, r *http.Request) {
+	nicks := s.c.Nicks(core.WindowID{Net: r.URL.Query().Get("net"), Name: r.URL.Query().Get("name")})
+	if nicks == nil {
+		nicks = []string{}
+	}
+	writeJSON(w, http.StatusOK, nicks)
 }
 
 type windowReq struct {
@@ -343,6 +352,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				d.Kind = "closed"
 			case core.EvNetwork:
 				d.Kind = "network"
+			case core.EvNicks:
+				d.Kind = "nicks"
 			}
 			b, _ := json.Marshal(d)
 			fmt.Fprintf(w, "data: %s\n\n", b)

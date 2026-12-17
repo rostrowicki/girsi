@@ -15,7 +15,7 @@ $env:GIRSI_TOKEN = 'oauth:...'   # user token with chat:read chat:edit
 go run ./cmd/girsi -nick your_login -join some_channel
 ```
 
-Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→` cycle windows, `Alt+1..9` jump, `PgUp/PgDn` (or `Ctrl+U/D`) scroll, `↑/↓` input history, `Tab`/`Shift+Tab` complete commands, chatnets, setting keys, `#channels` and nicks (cycles; at the start of a message a nick gets `: `), `Alt+W` leave the channel, `Ctrl+C` quit. `/win N`, `/win #channel` switch windows; `/help` lists commands. Use `-plain` for a line-mode client (pipes/logging).
+Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→` cycle windows, `Alt+1..9` jump, `PgUp/PgDn` (or `Ctrl+U/D`) scroll, `↑/↓` input history, `Tab`/`Shift+Tab` complete commands, chatnets, setting keys, `#channels` and nicks (cycles; at the start of a message a nick gets `: `), `Alt+W` leave the channel, `Alt+N` toggle the member list (`/names` prints it), `Ctrl+C` quit. A mention of your nick rings the terminal bell. `/join` and `/part` update the saved channel list. Members come from Twitch's membership capability (only sent for smaller channels) plus everyone who chats. `/win N`, `/win #channel` switch windows; `/help` lists commands. Use `-plain` for a line-mode client (pipes/logging).
 
 ## Web UI
 
@@ -23,7 +23,7 @@ Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→
 go run ./cmd/girsi ui -nick your_login -join some_channel   # or use the config file
 ```
 
-Prints `http://127.0.0.1:<port>/?t=<token>`; open it once to get a session cookie. The server listens on loopback only (`-listen` must be a loopback IP), checks `Host`/`Origin`, and the token changes on every start. Same commands as the TUI; `Alt+1..9` switches windows. Emotes load from Twitch's CDN.
+Prints `http://127.0.0.1:<port>/?t=<token>`; open it once to get a session cookie. The server listens on loopback only (`-listen` must be a loopback IP), checks `Host`/`Origin`, and the token changes on every start. Same commands as the TUI; `Alt+1..9` switches windows, `Alt+N` toggles the member list; a mention in a background tab raises a desktop notification (after you allow it) and a counter in the tab title. Emotes load from Twitch's CDN.
 
 ## Config
 

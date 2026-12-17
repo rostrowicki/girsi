@@ -39,6 +39,28 @@ func nickColor(color, name string) lipgloss.Color {
 	return lipgloss.Color(palette[int(h.Sum32())%len(palette)])
 }
 
+// nickPanelWidth is the width of the member list including its left border.
+const nickPanelWidth = 22
+
+// renderNicks renders the member list as a width x height block.
+func renderNicks(nicks []string, width, height int) string {
+	inner := width - 2
+	rows := make([]string, 0, height)
+	rows = append(rows, dim.Render(fmt.Sprintf("%d here", len(nicks))))
+	for i, n := range nicks {
+		if len(rows) >= height {
+			rows[height-1] = dim.Render(fmt.Sprintf("+%d more", len(nicks)-i+1))
+			break
+		}
+		rows = append(rows, lipgloss.NewStyle().MaxWidth(inner).Render(sanitize(n)))
+	}
+	for len(rows) < height {
+		rows = append(rows, "")
+	}
+	return lipgloss.NewStyle().Width(width - 1).BorderStyle(lipgloss.NormalBorder()).BorderLeft(true).
+		BorderForeground(lipgloss.Color("8")).Render(strings.Join(rows, "\n"))
+}
+
 // sanitize drops control characters so remote text cannot inject terminal escape sequences.
 func sanitize(s string) string {
 	return strings.Map(func(r rune) rune {

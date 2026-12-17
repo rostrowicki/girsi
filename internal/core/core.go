@@ -280,11 +280,22 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 	status := WindowID{net, StatusWindow}
 	return func(m *irc.Message) {
 		if m.Command == "001" {
+			c.resetNicks(net)
 			c.addLine(status, Line{Kind: LineStatus, Text: "connected as " + nick})
 			return
 		}
+		c.updateNicks(net, m)
 		switch e := twitch.Decode(m).(type) {
 		case twitch.Chat:
+			c.mu.Lock()
+			added := false
+			if w := c.window(WindowID{net, e.Channel}, false); w != nil {
+				added = w.addNick(e.DisplayName)
+			}
+			c.mu.Unlock()
+			if added {
+				c.emit(Event{Kind: EvNicks, Window: WindowID{net, e.Channel}})
+			}
 			l := Line{Time: e.Time, Kind: LineChat, Nick: e.DisplayName, Color: e.Color, Badges: e.Badges,
 				Emotes: e.Emotes, Text: e.Text, Bits: e.Bits, Highlight: mentions(e.Text, nick)}
 			if e.Action {

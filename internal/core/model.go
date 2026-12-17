@@ -69,6 +69,7 @@ type window struct {
 	lines      []Line
 	unread     int
 	highlights int
+	nicks      map[string]string // lowercase -> display name
 }
 
 func (w *window) add(l Line) {
@@ -92,6 +93,7 @@ const (
 	EvWindowOpened
 	EvWindowClosed
 	EvNetwork // connection state of Window.Net changed
+	EvNicks   // the member list of Window changed
 )
 
 type Event struct {

@@ -17,7 +17,8 @@ const helpText = `Commands:
   /connect [net]        connect a chatnet (default: current)
   /disconnect [net]     disconnect a chatnet
   /join #channel        join a channel
-  /part [#channel]      leave a channel (default: current)
+  /part [#channel]      leave a channel (default: current); /join and /part update the saved channel list
+  /names                list the known members of the current channel
   /msg #channel text    send a message to a channel
   /me text              send an action to the current channel
   /say text             send text literally (even if it starts with /)
@@ -37,13 +38,14 @@ const keysText = `Key bindings (TUI):
   Ctrl+P / Alt+Left     previous window
   Alt+1 .. Alt+9        jump to window N
   Alt+W                 leave (/part) the current channel
+  Alt+N                 show/hide the member list (also /names); the terminal bell rings on a mention
   PgUp / Ctrl+U         scroll up
   PgDn / Ctrl+D         scroll down
   Up / Down             input history
   Enter                 send
   Tab / Shift+Tab       complete commands, chatnets, setting keys, #channels and nicks (cycles)
   Ctrl+C                quit
-Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a window in the sidebar.
+Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Alt+N member list, desktop notification on a mention in a background tab, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a window in the sidebar.
 Line mode (-plain): no key bindings; use /win N or /win #channel.`
 
 // Exec runs user input typed in window id: a /command or a chat message.
@@ -111,6 +113,8 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 			return errors.New("usage: /token <oauth token>  (saved to the config file in plain text)")
 		}
 		return c.setAndReport(id, id.Net+".token", args)
+	case "names", "who":
+		return c.namesCommand(id)
 	case "auth":
 		return c.authCommand(ctx, id, args)
 	case "keys", "keymap":
@@ -211,9 +215,13 @@ func (c *Core) join(ctx context.Context, net, channel string) error {
 	if !known {
 		n.channels = append(n.channels, channel)
 	}
+	saveErr := c.persistChannelsLocked(net)
 	cl := n.client
 	c.window(WindowID{net, channel}, true)
 	c.mu.Unlock()
+	if saveErr != nil {
+		c.addLine(WindowID{net, StatusWindow}, Line{Kind: LineError, Text: saveErr.Error()})
+	}
 	if cl != nil {
 		return cl.Join(ctx, channel)
 	}
@@ -237,6 +245,7 @@ func (c *Core) part(ctx context.Context, id WindowID, channel string) error {
 			break
 		}
 	}
+	saveErr := c.persistChannelsLocked(id.Net)
 	cl := n.client
 	wid := WindowID{id.Net, channel}
 	for i, w := range c.windows {
@@ -246,6 +255,9 @@ func (c *Core) part(ctx context.Context, id WindowID, channel string) error {
 		}
 	}
 	c.mu.Unlock()
+	if saveErr != nil {
+		c.addLine(WindowID{id.Net, StatusWindow}, Line{Kind: LineError, Text: saveErr.Error()})
+	}
 	c.emit(Event{Kind: EvWindowClosed, Window: wid})
 	if cl != nil {
 		return cl.Part(ctx, channel)

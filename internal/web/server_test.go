@@ -71,6 +71,20 @@ func TestAuthRequired(t *testing.T) {
 	}
 }
 
+func TestNicksEndpoint(t *testing.T) {
+	s, ts, _ := setup(t)
+	cl := loggedInClient(t, s, ts)
+	res, err := cl.Get(ts.URL + "/api/nicks?net=twitch&name=%23a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || strings.TrimSpace(string(b)) != "[]" {
+		t.Fatalf("%d %q", res.StatusCode, b)
+	}
+}
+
 func TestConfigAPIRedactsToken(t *testing.T) {
 	s, ts, _ := setup(t)
 	cl := loggedInClient(t, s, ts)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -38,6 +39,8 @@ type Model struct {
 	histPos int // == len(hist) when not browsing history
 
 	comp completion
+
+	showNicks bool // member list panel, toggled with Alt+N
 }
 
 // completion is the state of a Tab cycle; any other key resets it.
@@ -130,6 +133,18 @@ func (m Model) exec(id core.WindowID, text string) tea.Cmd {
 	}
 }
 
+func (m *Model) nickPanel() bool { return m.showNicks && m.cur.IsChannel() && m.w > nickPanelWidth*2 }
+
+// layout sizes the viewport and input for the terminal and the optional member list.
+func (m *Model) layout() {
+	w := m.w
+	if m.nickPanel() {
+		w -= nickPanelWidth
+	}
+	m.vp.Width, m.vp.Height = w, max(m.h-3, 1)
+	m.in.Width = max(m.w-3, 1)
+}
+
 func (m *Model) refresh() {
 	atBottom := m.vp.AtBottom()
 	lines := m.c.Lines(m.cur)
@@ -153,6 +168,7 @@ func (m *Model) switchTo(id core.WindowID) {
 	m.cur = id
 	m.c.MarkRead(id)
 	m.wins = m.c.Windows()
+	m.layout()
 	m.vp.GotoBottom()
 	m.refresh()
 	m.vp.GotoBottom()
@@ -175,8 +191,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		m.vp.Width, m.vp.Height = msg.Width, max(msg.Height-3, 1)
-		m.in.Width = max(msg.Width-3, 1)
+		m.layout()
 		m.refresh()
 		m.vp.GotoBottom()
 		return m, nil
@@ -192,6 +207,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.c.MarkRead(m.cur)
 			m.wins = m.c.Windows()
 			m.refresh()
+		}
+		if ev.Kind == core.EvLine && ev.Line.Highlight {
+			return m, tea.Batch(m.waitEvent(), bell)
 		}
 		return m, m.waitEvent()
 
@@ -219,6 +237,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch k {
 		case "ctrl+c":
 			return m, tea.Quit
+		case "alt+n":
+			m.showNicks = !m.showNicks
+			m.layout()
+			m.refresh()
+			return m, nil
 		case "alt+w":
 			if m.cur.IsChannel() {
 				return m, m.exec(m.cur, "/part")
@@ -307,10 +330,20 @@ func (m Model) View() string {
 		state = "connected"
 	}
 	status := dim.Render(fmt.Sprintf("[%s] %s (%s)", sanitize(m.cur.Net), sanitize(m.cur.Name), state))
+	body := m.vp.View()
+	if m.nickPanel() {
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, renderNicks(m.c.Nicks(m.cur), nickPanelWidth, m.vp.Height))
+	}
 	return lipgloss.JoinVertical(lipgloss.Left,
 		renderBar(m.wins, m.cur, m.w),
-		m.vp.View(),
+		body,
 		status,
 		m.in.View(),
 	)
+}
+
+// bell rings the terminal bell to announce a mention.
+func bell() tea.Msg {
+	os.Stdout.WriteString("\a")
+	return nil
 }

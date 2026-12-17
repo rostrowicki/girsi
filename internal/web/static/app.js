@@ -6,7 +6,7 @@ const MARKS = [["broadcaster", "~"], ["moderator", "@"], ["vip", "%"], ["subscri
 const PALETTE = ["#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"];
 
 const $ = (id) => document.getElementById(id);
-const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0 };
+const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0, showNicks: false, missed: 0 };
 
 const key = (w) => w.net + "\n" + w.name;
 const same = (a, b) => a && b && a.net === b.net && a.name === b.name;
@@ -126,6 +126,7 @@ async function refreshState() {
     await loadLines();
   }
   renderWindows();
+  refreshNicks();
 }
 
 async function switchTo(w) {
@@ -135,14 +136,40 @@ async function switchTo(w) {
   if (info) { info.unread = 0; info.highlights = 0; }
   renderWindows();
   api("/api/read", { net: w.net, name: w.name });
+  refreshNicks();
   await loadLines();
   $("input").focus();
 }
+
+async function refreshNicks() {
+  const el = $("nicks");
+  const w = state.cur;
+  el.hidden = !(state.showNicks && w && w.name.startsWith("#"));
+  if (el.hidden) return;
+  const nicks = await api("/api/nicks?net=" + encodeURIComponent(w.net) + "&name=" + encodeURIComponent(w.name));
+  if (!state.cur || !same(w, state.cur)) return;
+  el.replaceChildren(span("dim", nicks.length + " here"));
+  for (const n of nicks) el.append(span("nick", n));
+}
+
+function toggleNicks() { state.showNicks = !state.showNicks; refreshNicks(); }
+$("nicksBtn").onclick = () => { toggleNicks(); $("input").focus(); };
+
+// Mentions in a background tab: desktop notification (if permitted) and a counter in the tab title.
+function notifyMention(w, l) {
+  if (!document.hidden && same(w, state.cur)) return;
+  if (document.hidden) { state.missed++; document.title = "(" + state.missed + ") girsi"; }
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification(w.name + " - " + l.nick, { body: l.text, tag: "girsi-" + w.name });
+  }
+}
+window.addEventListener("focus", () => { state.missed = 0; document.title = "girsi"; });
 
 function onEvent(ev) {
   const w = { net: ev.net, name: ev.name };
   switch (ev.kind) {
     case "line": {
+      if (ev.line.highlight) notifyMention(w, ev.line);
       if (same(w, state.cur)) {
         appendLine(ev.line);
         api("/api/read", w);
@@ -154,6 +181,7 @@ function onEvent(ev) {
       break;
     }
     case "opened": case "closed": case "network": refreshState(); break;
+    case "nicks": if (state.cur && same(w, state.cur)) refreshNicks(); break;
   }
 }
 
@@ -174,6 +202,7 @@ function localWin(arg) {
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   const input = $("input"), text = input.value.trim();
   input.value = "";
   if (!text || !state.cur) return;
@@ -210,6 +239,7 @@ $("input").addEventListener("keydown", (e) => {
   }
   if (e.key !== "Shift") comp = null;
   if (e.altKey && /^[1-9]$/.test(e.key)) { const w = state.windows[+e.key - 1]; if (w) { e.preventDefault(); switchTo(w); } return; }
+  if (e.altKey && /^[nN]$/.test(e.key)) { e.preventDefault(); toggleNicks(); return; }
   if (e.altKey && /^[wW]$/.test(e.key)) {
     e.preventDefault();
     if (state.cur && state.cur.name.startsWith("#")) api("/api/exec", { net: state.cur.net, name: state.cur.name, text: "/part" });

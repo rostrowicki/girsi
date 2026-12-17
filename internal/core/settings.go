@@ -117,6 +117,26 @@ func (c *Core) setCommand(id WindowID, args string) error {
 	return c.setAndReport(id, key, value)
 }
 
+// persistChannelsLocked writes the joined channels back to the config so they survive a restart.
+// The caller holds c.mu.
+func (c *Core) persistChannelsLocked(net string) error {
+	n := c.nets[net]
+	cn, ok := c.cfg.Chatnets[net]
+	if n == nil || !ok {
+		return nil
+	}
+	cn.Channels = append([]string(nil), n.channels...)
+	c.cfg.Chatnets[net] = cn
+	n.cfg = cn
+	if c.cfg.Path == "" {
+		return nil
+	}
+	if err := c.cfg.Save(); err != nil {
+		return fmt.Errorf("channel list changed but saving %s failed: %w", c.cfg.Path, err)
+	}
+	return nil
+}
+
 func (c *Core) setAndReport(id WindowID, key, value string) error {
 	msg, err := c.SetConfig(key, value)
 	if msg != "" {
