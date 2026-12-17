@@ -15,6 +15,7 @@ import (
 
 	"girsi/internal/conn"
 	"girsi/internal/irc"
+	"girsi/internal/twitch"
 )
 
 type listFlag []string
@@ -51,7 +52,7 @@ func main() {
 
 	c := conn.New(conn.Config{
 		Addr: *addr, TLS: !*noTLS, Nick: strings.ToLower(*nick), Pass: token,
-		Caps:     []string{"twitch.tv/tags", "twitch.tv/commands", "twitch.tv/membership"},
+		Caps:     twitch.Caps,
 		Channels: channels,
 		Logf:     func(f string, a ...any) { log.Printf(f, a...) },
 	})
@@ -62,15 +63,14 @@ func main() {
 }
 
 func printMessage(m *irc.Message) {
-	ts := time.Now().Format("15:04:05")
-	switch m.Command {
-	case "PRIVMSG":
-		name := m.Tags["display-name"]
-		if name == "" {
-			name = m.Nick()
-		}
-		fmt.Printf("%s %s <%s> %s\n", ts, m.Params[0], name, m.Trailing())
-	case "NOTICE", "USERNOTICE", "CLEARCHAT", "CLEARMSG", "ROOMSTATE", "RECONNECT":
-		fmt.Printf("%s -!- %s %s\n", ts, m.Command, strings.Join(m.Params, " "))
+	ev := twitch.Decode(m)
+	line := twitch.Format(ev)
+	if line == "" {
+		return
 	}
+	ts := time.Now()
+	if c, ok := ev.(twitch.Chat); ok {
+		ts = c.Time
+	}
+	fmt.Printf("%s %s\n", ts.Format("15:04:05"), line)
 }
