@@ -26,8 +26,22 @@ const helpText = `Commands:
   /set key value        change a setting, e.g. /set nick mylogin, /set channels a,b (keys: nick token
                         address tls token_env autoconnect channels; or chatnet.key, or log_dir)
   /token oauth-token    store the OAuth token in the config file and connect if ready
+  /win [N|#channel]     list windows, or switch to one by number or name
+  /keys                 show key bindings
   /quit                 disconnect everything and exit
 Typing text without a leading / sends it to the current channel.`
+
+const keysText = `Key bindings (TUI):
+  Ctrl+N / Alt+Right    next window
+  Ctrl+P / Alt+Left     previous window
+  Alt+1 .. Alt+9        jump to window N
+  PgUp / Ctrl+U         scroll up
+  PgDn / Ctrl+D         scroll down
+  Up / Down             input history
+  Enter                 send
+  Ctrl+C                quit
+Web UI: Alt+1 .. Alt+9 jump to window N, Up/Down input history, Enter send; click a window in the sidebar.
+Line mode (-plain): no key bindings; use /win N or /win #channel.`
 
 // Exec runs user input typed in window id: a /command or a chat message.
 // Errors are returned and also logged to the window as an error line.
@@ -94,6 +108,11 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 			return errors.New("usage: /token <oauth token>  (saved to the config file in plain text)")
 		}
 		return c.setAndReport(id, id.Net+".token", args)
+	case "keys", "keymap":
+		for _, l := range strings.Split(keysText, "\n") {
+			c.addLine(id, Line{Kind: LineStatus, Text: l})
+		}
+		return nil
 	case "help":
 		for _, l := range strings.Split(helpText, "\n") {
 			c.addLine(id, Line{Kind: LineStatus, Text: l})

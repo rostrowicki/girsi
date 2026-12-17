@@ -200,6 +200,21 @@ func TestSetConfigPersistsAndAutoconnects(t *testing.T) {
 	}
 }
 
+func TestKeysCommand(t *testing.T) {
+	c := New(&config.Config{Chatnets: map[string]config.Chatnet{"twitch": {Nick: "me"}}}, Options{})
+	id := WindowID{"twitch", StatusWindow}
+	if err := c.Exec(context.Background(), id, "/keys"); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, l := range c.Lines(id) {
+		out = append(out, l.Text)
+	}
+	if got := strings.Join(out, "\n"); !strings.Contains(got, "Ctrl+N") || !strings.Contains(got, "Alt+1") {
+		t.Fatal(got)
+	}
+}
+
 func TestExecErrors(t *testing.T) {
 	s := newServer(t)
 	c := newCore(t, s, "#chan")
