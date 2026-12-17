@@ -12,6 +12,8 @@ type ChatnetView struct {
 	Address     string   `json:"address"`
 	TLS         bool     `json:"tls"`
 	TokenSet    bool     `json:"tokenSet"`
+	ClientID    string   `json:"clientId"`
+	RefreshSet  bool     `json:"refreshSet"`
 	Autoconnect bool     `json:"autoconnect"`
 	Channels    []string `json:"channels"`
 }
@@ -30,7 +32,7 @@ func (c *Core) ConfigView() ConfigView {
 	for _, name := range c.cfg.Names() {
 		n := c.cfg.Chatnets[name]
 		v.Chatnets = append(v.Chatnets, ChatnetView{
-			Name: name, Nick: n.Nick, Address: n.Address, TLS: n.UseTLS(), TokenSet: n.ResolveToken() != "",
+			Name: name, Nick: n.Nick, Address: n.Address, TLS: n.UseTLS(), TokenSet: n.ResolveToken() != "", ClientID: n.ClientID, RefreshSet: n.RefreshToken != "",
 			Autoconnect: n.Autoconnect, Channels: append([]string{}, n.Channels...),
 		})
 	}
@@ -80,7 +82,7 @@ func (c *Core) SetConfig(key, value string) (string, error) {
 	if n != nil {
 		running := n.client != nil
 		switch field {
-		case "nick", "token", "address", "tls", "token_env":
+		case "nick", "token", "address", "tls", "token_env", "client_id", "client_secret", "refresh_token":
 			if running {
 				msg += "; /disconnect and /connect to apply"
 			}
@@ -106,7 +108,7 @@ func (c *Core) SetConfig(key, value string) (string, error) {
 // setCommand implements /set, resolving a bare field name against the chatnet of the current window.
 func (c *Core) setCommand(id WindowID, args string) error {
 	if args == "" {
-		return fmt.Errorf("usage: /set <chatnet>.<nick|token|address|tls|token_env|autoconnect|channels> <value>, or /set log_dir <path>")
+		return fmt.Errorf("usage: /set <chatnet>.<nick|token|address|tls|token_env|autoconnect|channels|client_id|client_secret|refresh_token> <value>, or /set log_dir <path>")
 	}
 	key, value, _ := strings.Cut(args, " ")
 	if key != "log_dir" && !strings.Contains(key, ".") {

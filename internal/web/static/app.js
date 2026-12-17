@@ -267,7 +267,9 @@ async function openSettings() {
     const tls = checkInput(n.tls);
     add("address", addr, n.address); add("tls", tls, n.tls); add("channels", channels, n.channels.join(", "));
     add("autoconnect", auto, n.autoconnect); add("nick", nick, n.nick); add("token", token, "");
-    fs.append(lg, field("Nick", nick), field("OAuth token", token), field("Channels", channels),
+    const clientId = textInput(n.clientId, "text", "Twitch app client id (for /auth login)");
+    add("client_id", clientId, n.clientId);
+    fs.append(lg, field("Nick", nick), field("OAuth token", token), field("Client id", clientId), field("Channels", channels),
       field("Autoconnect", auto, "check"), field("Address", addr), field("TLS", tls, "check"));
     box.append(fs);
   }

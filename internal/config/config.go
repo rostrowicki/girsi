@@ -26,13 +26,19 @@ type Config struct {
 }
 
 type Chatnet struct {
-	Nick        string   `toml:"nick"`
-	Address     string   `toml:"address,omitempty"`
-	TLS         *bool    `toml:"tls,omitempty"`       // default true
-	Token       string   `toml:"token,omitempty"`     // OAuth token; falls back to token_env
-	TokenEnv    string   `toml:"token_env,omitempty"` // env var holding the token; default GIRSI_TOKEN
-	Autoconnect bool     `toml:"autoconnect"`
-	Channels    []string `toml:"channels"`
+	Nick     string `toml:"nick"`
+	Address  string `toml:"address,omitempty"`
+	TLS      *bool  `toml:"tls,omitempty"`       // default true
+	Token    string `toml:"token,omitempty"`     // OAuth token; falls back to token_env
+	TokenEnv string `toml:"token_env,omitempty"` // env var holding the token; default GIRSI_TOKEN
+	// Token refresh (see `girsi auth login`): with client_id and refresh_token set, an expired token is
+	// renewed automatically and token/refresh_token are rewritten. client_secret is only needed for
+	// confidential Twitch applications.
+	ClientID     string   `toml:"client_id,omitempty"`
+	ClientSecret string   `toml:"client_secret,omitempty"`
+	RefreshToken string   `toml:"refresh_token,omitempty"`
+	Autoconnect  bool     `toml:"autoconnect"`
+	Channels     []string `toml:"channels"`
 }
 
 // DefaultPath returns the default config file location.
@@ -110,7 +116,7 @@ func (c *Config) Save() error {
 }
 
 // Keys accepted by Set, besides the global "log_dir".
-var chatnetKeys = []string{"nick", "token", "address", "tls", "token_env", "autoconnect", "channels"}
+var chatnetKeys = []string{"nick", "token", "address", "tls", "token_env", "autoconnect", "channels", "client_id", "client_secret", "refresh_token"}
 
 // ChatnetKeys returns the per-chatnet setting names accepted by Set.
 func ChatnetKeys() []string { return append([]string(nil), chatnetKeys...) }
@@ -140,6 +146,18 @@ func (c *Config) Set(key, value string) error {
 			return errors.New("token must not contain whitespace")
 		}
 		n.Token = value
+	case "client_id", "client_secret", "refresh_token":
+		if strings.ContainsAny(value, " \t\r\n") {
+			return fmt.Errorf("%s must not contain whitespace", field)
+		}
+		switch field {
+		case "client_id":
+			n.ClientID = value
+		case "client_secret":
+			n.ClientSecret = value
+		default:
+			n.RefreshToken = value
+		}
 	case "address":
 		n.Address = value
 		if value == "" {
@@ -203,9 +221,19 @@ func (c *Config) Describe() []string {
 			fmt.Sprintf("%s.tls = %t", name, n.UseTLS()),
 			fmt.Sprintf("%s.autoconnect = %t", name, n.Autoconnect),
 			fmt.Sprintf("%s.channels = %s", name, strings.Join(n.Channels, ", ")),
+			fmt.Sprintf("%s.client_id = %q", name, n.ClientID),
+			fmt.Sprintf("%s.client_secret = %s", name, setOrNot(n.ClientSecret)),
+			fmt.Sprintf("%s.refresh_token = %s", name, setOrNot(n.RefreshToken)),
 		)
 	}
 	return lines
+}
+
+func setOrNot(s string) string {
+	if s == "" {
+		return "not set"
+	}
+	return "set"
 }
 
 func (n Chatnet) withDefaults() Chatnet {

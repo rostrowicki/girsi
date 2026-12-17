@@ -50,4 +50,17 @@ channels = ["#channel_a", "channel_b"]
 # address  = "irc.chat.twitch.tv:6697"   # default
 # tls      = true                        # default
 # token_env = "GIRSI_TOKEN"              # fallback env var when `token` is empty
+# client_id / refresh_token / client_secret: written by `girsi auth login`, enable automatic refresh
 ```
+
+### Token refresh (device-code login)
+
+Twitch user tokens from a Public-type application (register at <https://dev.twitch.tv/console>) expire after a few hours and come with a single-use refresh token. Log in once:
+
+```
+girsi auth login -client-id <id>   # or /auth login in any UI after /set client_id <id>
+girsi auth status                  # validate the stored token
+girsi auth refresh                 # refresh now
+```
+
+`login` prints a verification URL and a code; authorise with the chatting account. With `client_id` and `refresh_token` stored, every connection attempt (including reconnects) validates the token and refreshes it when it is invalid or has under 10 minutes left; the rotated tokens are written back to the config immediately. A rejected refresh token stops reconnecting and asks for `/auth login`. `client_secret` is only needed for Confidential applications (set it manually with `config set`). Tokens without a refresh token (e.g. from third-party generators) keep working until they expire.

@@ -22,10 +22,13 @@ var ErrAuth = errors.New("conn: authentication failed")
 var errReconnect = errors.New("conn: server requested reconnect")
 
 type Config struct {
-	Addr     string // host:port
-	TLS      bool   // wrap connection in TLS
-	Nick     string
-	Pass     string   // sent as PASS, e.g. "oauth:..."
+	Addr string // host:port
+	TLS  bool   // wrap connection in TLS
+	Nick string
+	Pass string // sent as PASS, e.g. "oauth:..."
+	// PassFunc, if set, supplies the PASS value before every connection attempt (token refresh).
+	// An error wrapping ErrAuth stops Run; any other error is retried with backoff.
+	PassFunc func(ctx context.Context) (string, error)
 	Caps     []string // capabilities to request, e.g. twitch.tv/tags
 	Channels []string // joined after welcome and again after every reconnect
 
@@ -121,6 +124,14 @@ func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 }
 
 func (c *Client) session(ctx context.Context, handle func(*irc.Message)) error {
+	pass := c.cfg.Pass
+	if c.cfg.PassFunc != nil {
+		p, err := c.cfg.PassFunc(ctx)
+		if err != nil {
+			return err
+		}
+		pass = p
+	}
 	nc, err := c.dial(ctx)
 	if err != nil {
 		return err
@@ -142,8 +153,8 @@ func (c *Client) session(ctx context.Context, handle func(*irc.Message)) error {
 	if len(c.cfg.Caps) > 0 {
 		c.writeRaw("CAP REQ :" + strings.Join(c.cfg.Caps, " "))
 	}
-	if c.cfg.Pass != "" {
-		c.writeRaw("PASS " + c.cfg.Pass)
+	if pass != "" {
+		c.writeRaw("PASS " + pass)
 	}
 	c.writeRaw("NICK " + c.cfg.Nick)
 

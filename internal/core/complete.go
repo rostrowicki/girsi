@@ -8,7 +8,7 @@ import (
 )
 
 var commandNames = []string{
-	"config", "connect", "disconnect", "exit", "help", "join", "keys", "leave", "me", "msg", "part",
+	"auth", "config", "connect", "disconnect", "exit", "help", "join", "keys", "leave", "me", "msg", "part",
 	"quit", "raw", "say", "set", "token", "win", "window",
 }
 

@@ -39,12 +39,12 @@ func main() {
 	showVersion := flag.Bool("version", false, "print version and exit")
 	args := os.Args[1:]
 	sub := ""
-	if len(args) > 0 && (args[0] == "ui" || args[0] == "config") {
+	if len(args) > 0 && (args[0] == "ui" || args[0] == "config" || args[0] == "auth") {
 		sub, args = args[0], args[1:]
 	}
 	uiMode := sub == "ui"
 	flag.CommandLine.Parse(args)
-	if sub == "" && flag.NArg() > 0 && (flag.Arg(0) == "ui" || flag.Arg(0) == "config") {
+	if sub == "" && flag.NArg() > 0 && (flag.Arg(0) == "ui" || flag.Arg(0) == "config" || flag.Arg(0) == "auth") {
 		// global flags given before the subcommand: girsi -config path config set ...
 		sub = flag.Arg(0)
 		uiMode = sub == "ui"
@@ -70,6 +70,12 @@ func main() {
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if sub == "auth" {
+		if err := runAuth(cfg, flag.Args()); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if sub == "config" {
 		if err := runConfig(cfg, flag.Args()); err != nil {

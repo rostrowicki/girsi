@@ -26,6 +26,7 @@ const helpText = `Commands:
   /set key value        change a setting, e.g. /set nick mylogin, /set channels a,b (keys: nick token
                         address tls token_env autoconnect channels; or chatnet.key, or log_dir)
   /token oauth-token    store the OAuth token in the config file and connect if ready
+  /auth login|status|refresh  device-code login (needs client_id), token check, manual refresh
   /win [N|#channel]     list windows, or switch to one by number or name
   /keys                 show key bindings
   /quit                 disconnect everything and exit
@@ -110,6 +111,8 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 			return errors.New("usage: /token <oauth token>  (saved to the config file in plain text)")
 		}
 		return c.setAndReport(id, id.Net+".token", args)
+	case "auth":
+		return c.authCommand(ctx, id, args)
 	case "keys", "keymap":
 		for _, l := range strings.Split(keysText, "\n") {
 			c.addLine(id, Line{Kind: LineStatus, Text: l})

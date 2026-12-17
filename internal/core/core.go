@@ -14,6 +14,7 @@ import (
 	"girsi/internal/conn"
 	"girsi/internal/irc"
 	"girsi/internal/twitch"
+	"girsi/internal/twitchauth"
 )
 
 // LineLogger persists window lines (see package chatlog).
@@ -25,6 +26,8 @@ type Options struct {
 	Logger LineLogger // optional
 	// Dial overrides the network dialer (tests).
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
+	// Auth overrides the Twitch OAuth client (tests).
+	Auth *twitchauth.Client
 }
 
 type network struct {
@@ -215,7 +218,7 @@ func (c *Core) Connect(name string) error {
 	ctx, cancel := context.WithCancel(c.ctx)
 	status := WindowID{name, StatusWindow}
 	cl := conn.New(conn.Config{
-		Addr: n.cfg.Address, TLS: n.cfg.UseTLS(), Nick: nick, Pass: token,
+		Addr: n.cfg.Address, TLS: n.cfg.UseTLS(), Nick: nick, Pass: token, PassFunc: c.passFor(name),
 		Caps: twitch.Caps, Channels: append([]string(nil), n.channels...), Dial: c.opts.Dial,
 		Logf: func(f string, a ...any) { c.addLine(status, Line{Kind: LineStatus, Text: fmt.Sprintf(f, a...)}) },
 	})
