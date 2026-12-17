@@ -81,7 +81,7 @@ func TestSubmitRunsCommandAndShowsOutput(t *testing.T) {
 	}
 	next, _ := m.Update(coreEventMsg(core.Event{Kind: core.EvLine, Window: m.cur}))
 	m = next.(Model)
-	if !strings.Contains(m.View(), "Commands:") {
+	if !strings.Contains(m.View(), "Typing text without") {
 		t.Fatalf("help output not visible:\n%s", m.View())
 	}
 	if c.Windows()[1].Unread != 0 {
