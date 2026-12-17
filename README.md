@@ -6,6 +6,8 @@ Twitch-focused IRC client in Go. Current state: full-screen TUI, line-mode CLI a
 
 `pwsh .\build.ps1 -Version 0.1.0` runs vet and tests, then writes static binaries to `dist\girsi_{windows,linux}_amd64\`. `girsi -version` prints the version. Windows is the primary target; the Linux binary is cross-compiled and only smoke-tested (`-version` under WSL), not tested against Twitch.
 
+Releases: GitHub Actions (`.github/workflows/ci.yml`) runs vet and tests on every push and pull request. Pushing a tag such as `v0.5.0` additionally builds `windows/amd64` (zip) and `linux/amd64` (tar.gz) binaries and publishes them with a `checksums.txt` as a GitHub release.
+
 Twitch removed IRC moderation commands (`/ban`, `/timeout`, ...); they are not implemented and await Helix API support.
 
 ## Quick start
