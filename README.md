@@ -1,3 +1,5 @@
+![girsi](docs/assets/girsi-irc.png)
+
 # girsi
 
 Twitch-focused IRC client in Go. Current state: full-screen TUI, line-mode CLI and web UI (M0–M7).
