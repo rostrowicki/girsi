@@ -1,3 +1,5 @@
 *.exe
 *.test
 /dist/
+# local-only notes and drafts, never committed
+/local/

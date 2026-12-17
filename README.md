@@ -1,6 +1,6 @@
 # girsi
 
-Twitch-focused IRC client in Go (see `001-implementation-plan.md`). Current state: full-screen TUI, line-mode CLI and web UI (M0–M7).
+Twitch-focused IRC client in Go. Current state: full-screen TUI, line-mode CLI and web UI (M0–M7).
 
 ## Build
 
