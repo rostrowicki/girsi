@@ -1,0 +1,259 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"girsi/internal/core"
+)
+
+type coreEventMsg core.Event
+type execDoneMsg struct{ err error }
+
+const maxHistory = 200
+
+// Model is the bubbletea model.
+type Model struct {
+	c      *core.Core
+	ctx    context.Context
+	events <-chan core.Event
+
+	cur  core.WindowID
+	wins []core.WindowInfo
+	vp   viewport.Model
+	in   textinput.Model
+	w, h int
+
+	hist    []string
+	histPos int // == len(hist) when not browsing history
+}
+
+// Run starts the TUI and blocks until the user quits. The core must already be started.
+func Run(ctx context.Context, c *core.Core) error {
+	events, cancel := c.Subscribe()
+	defer cancel()
+	_, err := tea.NewProgram(New(ctx, c, events), tea.WithAltScreen(), tea.WithContext(ctx)).Run()
+	if errors.Is(err, context.Canceled) || errors.Is(err, tea.ErrProgramKilled) {
+		return nil
+	}
+	return err
+}
+
+func New(ctx context.Context, c *core.Core, events <-chan core.Event) Model {
+	in := textinput.New()
+	in.Prompt = "> "
+	in.Focus()
+	in.CharLimit = 500 // Twitch message limit
+	m := Model{c: c, ctx: ctx, events: events, in: in, vp: viewport.New(80, 20)}
+	m.wins = c.Windows()
+	m.cur = m.initialWindow()
+	c.MarkRead(m.cur)
+	return m
+}
+
+func (m Model) initialWindow() core.WindowID {
+	for _, w := range m.wins {
+		if w.ID.IsChannel() {
+			return w.ID
+		}
+	}
+	if len(m.wins) > 0 {
+		return m.wins[0].ID
+	}
+	return core.WindowID{}
+}
+
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(textinput.Blink, m.waitEvent())
+}
+
+func (m Model) waitEvent() tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case ev, ok := <-m.events:
+			if !ok {
+				return nil
+			}
+			return coreEventMsg(ev)
+		case <-m.ctx.Done():
+			return tea.Quit()
+		}
+	}
+}
+
+func (m Model) exec(id core.WindowID, text string) tea.Cmd {
+	return func() tea.Msg { return execDoneMsg{m.c.Exec(m.ctx, id, text)} }
+}
+
+func (m *Model) refresh() {
+	atBottom := m.vp.AtBottom()
+	lines := m.c.Lines(m.cur)
+	var sb strings.Builder
+	for i, l := range lines {
+		if i > 0 {
+			sb.WriteByte('\n')
+		}
+		sb.WriteString(renderLine(l, m.vp.Width))
+	}
+	m.vp.SetContent(sb.String())
+	if atBottom {
+		m.vp.GotoBottom()
+	}
+}
+
+func (m *Model) switchTo(id core.WindowID) {
+	if id == m.cur || id == (core.WindowID{}) {
+		return
+	}
+	m.cur = id
+	m.c.MarkRead(id)
+	m.wins = m.c.Windows()
+	m.vp.GotoBottom()
+	m.refresh()
+	m.vp.GotoBottom()
+}
+
+func (m *Model) cycle(delta int) {
+	m.wins = m.c.Windows()
+	for i, w := range m.wins {
+		if w.ID == m.cur {
+			m.switchTo(m.wins[(i+delta+len(m.wins))%len(m.wins)].ID)
+			return
+		}
+	}
+	if len(m.wins) > 0 {
+		m.switchTo(m.wins[0].ID)
+	}
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+		m.vp.Width, m.vp.Height = msg.Width, max(msg.Height-3, 1)
+		m.in.Width = max(msg.Width-3, 1)
+		m.refresh()
+		m.vp.GotoBottom()
+		return m, nil
+
+	case coreEventMsg:
+		m.wins = m.c.Windows()
+		ev := core.Event(msg)
+		switch {
+		case ev.Kind == core.EvWindowClosed && ev.Window == m.cur:
+			m.cur = core.WindowID{}
+			m.switchTo(core.WindowID{Net: ev.Window.Net, Name: core.StatusWindow})
+		case ev.Kind == core.EvLine && ev.Window == m.cur:
+			m.c.MarkRead(m.cur)
+			m.wins = m.c.Windows()
+			m.refresh()
+		}
+		return m, m.waitEvent()
+
+	case execDoneMsg:
+		if errors.Is(msg.err, core.ErrQuit) {
+			return m, tea.Quit
+		}
+		return m, nil
+
+	case tea.KeyMsg:
+		switch k := msg.String(); k {
+		case "ctrl+c":
+			return m, tea.Quit
+		case "ctrl+n", "alt+right":
+			m.cycle(1)
+			return m, nil
+		case "ctrl+p", "alt+left":
+			m.cycle(-1)
+			return m, nil
+		case "pgup", "ctrl+u":
+			var cmd tea.Cmd
+			m.vp, cmd = m.vp.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+			return m, cmd
+		case "pgdown", "ctrl+d":
+			var cmd tea.Cmd
+			m.vp, cmd = m.vp.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+			return m, cmd
+		case "up":
+			m.history(-1)
+			return m, nil
+		case "down":
+			m.history(1)
+			return m, nil
+		case "enter":
+			return m.submit()
+		}
+		if msg.Alt && len(msg.Runes) == 1 && msg.Runes[0] >= '1' && msg.Runes[0] <= '9' {
+			if n := int(msg.Runes[0] - '1'); n < len(m.wins) {
+				m.switchTo(m.wins[n].ID)
+			}
+			return m, nil
+		}
+	}
+	var cmd tea.Cmd
+	m.in, cmd = m.in.Update(msg)
+	return m, cmd
+}
+
+func (m Model) submit() (tea.Model, tea.Cmd) {
+	text := strings.TrimSpace(m.in.Value())
+	m.in.Reset()
+	if text == "" {
+		return m, nil
+	}
+	if len(m.hist) == 0 || m.hist[len(m.hist)-1] != text {
+		m.hist = append(m.hist, text)
+		if len(m.hist) > maxHistory {
+			m.hist = m.hist[1:]
+		}
+	}
+	m.histPos = len(m.hist)
+
+	if cmd, arg, _ := strings.Cut(text, " "); cmd == "/win" || cmd == "/window" {
+		m.wins = m.c.Windows()
+		if id, ok := resolveWindow(m.wins, arg); ok {
+			m.switchTo(id)
+		} else {
+			m.c.Report(m.cur, core.LineError, "no such window: "+strings.TrimSpace(arg)+" (/win lists numbers in the bar)")
+		}
+		return m, nil
+	}
+	return m, m.exec(m.cur, text)
+}
+
+func (m *Model) history(delta int) {
+	if len(m.hist) == 0 {
+		return
+	}
+	m.histPos = min(max(m.histPos+delta, 0), len(m.hist))
+	if m.histPos == len(m.hist) {
+		m.in.SetValue("")
+	} else {
+		m.in.SetValue(m.hist[m.histPos])
+	}
+	m.in.CursorEnd()
+}
+
+func (m Model) View() string {
+	if m.w == 0 {
+		return "starting..."
+	}
+	state := "offline"
+	if m.c.Connected(m.cur.Net) {
+		state = "connected"
+	}
+	status := dim.Render(fmt.Sprintf("[%s] %s (%s)", sanitize(m.cur.Net), sanitize(m.cur.Name), state))
+	return lipgloss.JoinVertical(lipgloss.Left,
+		renderBar(m.wins, m.cur, m.w),
+		m.vp.View(),
+		status,
+		m.in.View(),
+	)
+}

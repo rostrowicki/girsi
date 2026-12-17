@@ -17,6 +17,7 @@ import (
 	"girsi/internal/chatlog"
 	"girsi/internal/config"
 	"girsi/internal/core"
+	"girsi/internal/tui"
 )
 
 type listFlag []string
@@ -29,6 +30,7 @@ func main() {
 	cfgPath := flag.String("config", "", "config file (default: user config dir, girsi/config.toml)")
 	nick := flag.String("nick", "", "quick start: Twitch login name; defines chatnet \"twitch\" (token from GIRSI_TOKEN)")
 	flag.Var(&channels, "join", "quick start: channel to join (repeatable)")
+	plain := flag.Bool("plain", false, "line mode instead of the full-screen TUI (for pipes and logging)")
 	flag.Parse()
 
 	if *cfgPath == "" {
@@ -65,6 +67,18 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if !*plain {
+		c.Start(ctx)
+		defer c.Close()
+		if err := tui.Run(ctx, c); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	runPlain(ctx, c)
+}
+
+func runPlain(ctx context.Context, c *core.Core) {
 	events, cancel := c.Subscribe()
 	defer cancel()
 	c.Start(ctx)

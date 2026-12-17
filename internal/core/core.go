@@ -139,6 +139,11 @@ func (c *Core) addLine(id WindowID, l Line) {
 	}
 }
 
+// Report adds a client-generated line (status or error) to a window.
+func (c *Core) Report(id WindowID, kind LineKind, text string) {
+	c.addLine(id, Line{Kind: kind, Text: text})
+}
+
 // Windows returns a snapshot of all windows in creation order.
 func (c *Core) Windows() []WindowInfo {
 	c.mu.Lock()

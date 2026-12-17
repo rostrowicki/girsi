@@ -1,0 +1,142 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"girsi/internal/config"
+	"girsi/internal/core"
+)
+
+func testModel(t *testing.T) (Model, *core.Core) {
+	cfg := &config.Config{Chatnets: map[string]config.Chatnet{
+		"twitch": {Nick: "me", Address: "127.0.0.1:1", Channels: []string{"#a", "#b"}},
+	}}
+	c := core.New(cfg, core.Options{})
+	events, cancel := c.Subscribe()
+	t.Cleanup(cancel)
+	m := New(context.Background(), c, events)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	return next.(Model), c
+}
+
+func typeText(t *testing.T, m Model, s string) Model {
+	t.Helper()
+	for _, r := range s {
+		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		m = next.(Model)
+	}
+	return m
+}
+
+func enter(m Model) (Model, tea.Cmd) {
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	return next.(Model), cmd
+}
+
+func TestWindowSwitching(t *testing.T) {
+	m, _ := testModel(t)
+	if m.cur.Name != "#a" {
+		t.Fatalf("initial window %v", m.cur)
+	}
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlN})
+	m = next.(Model)
+	if m.cur.Name != "#b" {
+		t.Fatal(m.cur)
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}, Alt: true})
+	m = next.(Model)
+	if m.cur.Name != core.StatusWindow {
+		t.Fatal(m.cur)
+	}
+	m = typeText(t, m, "/win b")
+	m, _ = enter(m)
+	if m.cur.Name != "#b" {
+		t.Fatal(m.cur)
+	}
+	m = typeText(t, m, "/win 99")
+	m, _ = enter(m)
+	if m.cur.Name != "#b" {
+		t.Fatal(m.cur)
+	}
+	if ls := m.c.Lines(m.cur); len(ls) == 0 || !strings.Contains(ls[len(ls)-1].Text, "no such window") {
+		t.Fatalf("%+v", ls)
+	}
+}
+
+func TestSubmitRunsCommandAndShowsOutput(t *testing.T) {
+	m, c := testModel(t)
+	m = typeText(t, m, "/help")
+	m, cmd := enter(m)
+	if cmd == nil {
+		t.Fatal("expected exec cmd")
+	}
+	msg := cmd()
+	if _, ok := msg.(execDoneMsg); !ok {
+		t.Fatalf("%T", msg)
+	}
+	next, _ := m.Update(coreEventMsg(core.Event{Kind: core.EvLine, Window: m.cur}))
+	m = next.(Model)
+	if !strings.Contains(m.View(), "Commands:") {
+		t.Fatalf("help output not visible:\n%s", m.View())
+	}
+	if c.Windows()[1].Unread != 0 {
+		t.Fatal("current window must be marked read")
+	}
+}
+
+func TestQuitCommand(t *testing.T) {
+	m, _ := testModel(t)
+	m = typeText(t, m, "/quit")
+	_, cmd := enter(m)
+	next, quit := m.Update(cmd())
+	_ = next
+	if quit == nil {
+		t.Fatal("expected tea.Quit")
+	}
+	if _, ok := quit().(tea.QuitMsg); !ok {
+		t.Fatal("not a quit message")
+	}
+}
+
+func TestHistory(t *testing.T) {
+	m, _ := testModel(t)
+	m = typeText(t, m, "/win a")
+	m, _ = enter(m)
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m = next.(Model)
+	if m.in.Value() != "/win a" {
+		t.Fatalf("%q", m.in.Value())
+	}
+}
+
+func TestSanitizeAndColors(t *testing.T) {
+	if got := sanitize("a\x1b[31mb\x07\tc\u009d"); got != "a[31mb c" {
+		t.Fatalf("%q", got)
+	}
+	if nickColor("#ff0000", "x") != "#ff0000" || nickColor("javascript", "x") == "javascript" {
+		t.Fatal("color validation")
+	}
+	if nickColor("", "Bob") != nickColor("", "bob") {
+		t.Fatal("fallback must be stable and case-insensitive")
+	}
+}
+
+func TestRenderLineAndBar(t *testing.T) {
+	l := core.Line{Time: time.Date(2026, 1, 1, 12, 30, 0, 0, time.UTC), Kind: core.LineChat, Nick: "Bob", Text: "hi\x1b[2J there"}
+	out := renderLine(l, 80)
+	if !strings.Contains(out, "12:30") || !strings.Contains(out, "<") || strings.Contains(out, "\x1b[2J") {
+		t.Fatalf("%q", out)
+	}
+	bar := renderBar([]core.WindowInfo{
+		{ID: core.WindowID{Net: "twitch", Name: core.StatusWindow}},
+		{ID: core.WindowID{Net: "twitch", Name: "#a"}, Unread: 3},
+	}, core.WindowID{Net: "twitch", Name: core.StatusWindow}, 80)
+	if !strings.Contains(bar, "1:twitch") || !strings.Contains(bar, "2:#a +3") {
+		t.Fatalf("%q", bar)
+	}
+}
