@@ -12,7 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/core"
 )
 
 type coreEventMsg core.Event

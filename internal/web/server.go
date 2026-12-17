@@ -17,7 +17,7 @@ import (
 	"net/url"
 	"time"
 
-	"girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/core"
 )
 
 //go:embed static

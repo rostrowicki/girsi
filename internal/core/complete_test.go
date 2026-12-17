@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/config"
 )
 
 func TestComplete(t *testing.T) {

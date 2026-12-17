@@ -11,8 +11,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"girsi/internal/core"
-	"girsi/internal/twitch"
+	"github.com/rostrowicki/girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/twitch"
 )
 
 var (

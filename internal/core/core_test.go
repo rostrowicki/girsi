@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/config"
 )
 
 type server struct {

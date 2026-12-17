@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"girsi/internal/config"
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 func feed(t *testing.T, h func(*irc.Message), lines ...string) {

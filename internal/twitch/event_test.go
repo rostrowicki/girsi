@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 func decode(t *testing.T, line string) Event {

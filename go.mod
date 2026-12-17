@@ -1,4 +1,4 @@
-module girsi
+module github.com/rostrowicki/girsi
 
 go 1.27.4
 

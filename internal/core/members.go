@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 // Nicks returns the known members of a channel window sorted case-insensitively. Twitch reports

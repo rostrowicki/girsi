@@ -14,11 +14,11 @@ import (
 	"strconv"
 	"strings"
 
-	"girsi/internal/chatlog"
-	"girsi/internal/config"
-	"girsi/internal/core"
-	"girsi/internal/tui"
-	"girsi/internal/web"
+	"github.com/rostrowicki/girsi/internal/chatlog"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/tui"
+	"github.com/rostrowicki/girsi/internal/web"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 type fakeServer struct {

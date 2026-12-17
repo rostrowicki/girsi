@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"girsi/internal/config"
-	"girsi/internal/conn"
-	"girsi/internal/irc"
-	"girsi/internal/twitch"
-	"girsi/internal/twitchauth"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/conn"
+	"github.com/rostrowicki/girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/twitch"
+	"github.com/rostrowicki/girsi/internal/twitchauth"
 )
 
 // LineLogger persists window lines (see package chatlog).

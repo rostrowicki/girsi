@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/config"
 )
 
 var commandNames = []string{

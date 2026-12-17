@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"girsi/internal/twitch"
+	"github.com/rostrowicki/girsi/internal/twitch"
 )
 
 // StatusWindow is the name of the per-network window for connection and server messages.

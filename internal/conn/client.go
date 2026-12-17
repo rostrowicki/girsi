@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 // ErrAuth is returned by Run when the server rejects the credentials; no retry is attempted.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"girsi/internal/conn"
-	"girsi/internal/twitchauth"
+	"github.com/rostrowicki/girsi/internal/conn"
+	"github.com/rostrowicki/girsi/internal/twitchauth"
 )
 
 func (c *Core) authClient() *twitchauth.Client {

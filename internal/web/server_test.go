@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"girsi/internal/config"
-	"girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/core"
 )
 
 func setup(t *testing.T) (*Server, *httptest.Server, *core.Core) {

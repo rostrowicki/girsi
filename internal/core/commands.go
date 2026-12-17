@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"girsi/internal/config"
-	"girsi/internal/conn"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/conn"
 )
 
 // ErrQuit is returned by Exec for /quit after all networks were disconnected.

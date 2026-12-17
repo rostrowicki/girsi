@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"girsi/internal/irc"
+	"github.com/rostrowicki/girsi/internal/irc"
 )
 
 // Caps are the capabilities girsi requests from Twitch.

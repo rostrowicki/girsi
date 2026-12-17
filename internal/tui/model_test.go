@@ -8,8 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"girsi/internal/config"
-	"girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/core"
 )
 
 func testModel(t *testing.T) (Model, *core.Core) {

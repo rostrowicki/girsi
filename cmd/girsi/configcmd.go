@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/term"
 
-	"girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/config"
 )
 
 const configUsage = `usage:

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"girsi/internal/config"
-	"girsi/internal/twitchauth"
+	"github.com/rostrowicki/girsi/internal/config"
+	"github.com/rostrowicki/girsi/internal/twitchauth"
 )
 
 func TestConnectRefreshesExpiredToken(t *testing.T) {
