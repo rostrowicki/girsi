@@ -21,6 +21,9 @@ import (
 	"girsi/internal/web"
 )
 
+// version is set at build time: -ldflags "-X main.version=1.2.3".
+var version = "dev"
+
 type listFlag []string
 
 func (l *listFlag) String() string     { return strings.Join(*l, ",") }
@@ -33,12 +36,17 @@ func main() {
 	flag.Var(&channels, "join", "quick start: channel to join (repeatable)")
 	plain := flag.Bool("plain", false, "line mode instead of the full-screen TUI (for pipes and logging)")
 	listen := flag.String("listen", "127.0.0.1:0", "ui: loopback address for the web server")
+	showVersion := flag.Bool("version", false, "print version and exit")
 	args := os.Args[1:]
 	uiMode := len(args) > 0 && args[0] == "ui"
 	if uiMode {
 		args = args[1:]
 	}
 	flag.CommandLine.Parse(args)
+	if *showVersion {
+		fmt.Println("girsi", version)
+		return
+	}
 
 	if *cfgPath == "" {
 		p, err := config.DefaultPath()
