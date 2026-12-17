@@ -188,6 +188,11 @@ $("form").addEventListener("submit", async (e) => {
 
 $("input").addEventListener("keydown", (e) => {
   if (e.altKey && /^[1-9]$/.test(e.key)) { const w = state.windows[+e.key - 1]; if (w) { e.preventDefault(); switchTo(w); } return; }
+  if (e.altKey && /^[wW]$/.test(e.key)) {
+    e.preventDefault();
+    if (state.cur && state.cur.name.startsWith("#")) api("/api/exec", { net: state.cur.net, name: state.cur.name, text: "/part" });
+    return;
+  }
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
   e.preventDefault();
   if (!state.history.length) return;

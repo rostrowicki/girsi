@@ -106,6 +106,30 @@ func TestJoinSwitchesToNewWindow(t *testing.T) {
 	}
 }
 
+func TestAltWLeavesChannel(t *testing.T) {
+	m, _ := testModel(t)
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}, Alt: true})
+	if cmd == nil {
+		t.Fatal("expected part cmd")
+	}
+	cmd()
+	next, _ = next.Update(coreEventMsg(core.Event{Kind: core.EvWindowClosed, Window: m.cur}))
+	got := next.(Model)
+	for _, w := range got.wins {
+		if w.ID.Name == "#a" {
+			t.Fatal("#a still open")
+		}
+	}
+	if got.cur.Name == "#a" {
+		t.Fatal(got.cur)
+	}
+	// status window: no-op
+	got.cur = core.WindowID{Net: "twitch", Name: core.StatusWindow}
+	if _, cmd := got.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}, Alt: true}); cmd != nil {
+		t.Fatal("status window must not be parted")
+	}
+}
+
 func TestQuitCommand(t *testing.T) {
 	m, _ := testModel(t)
 	m = typeText(t, m, "/quit")

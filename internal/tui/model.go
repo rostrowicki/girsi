@@ -181,6 +181,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch k := msg.String(); k {
 		case "ctrl+c":
 			return m, tea.Quit
+		case "alt+w":
+			if m.cur.IsChannel() {
+				return m, m.exec(m.cur, "/part")
+			}
+			return m, nil
 		case "ctrl+n", "alt+right":
 			m.cycle(1)
 			return m, nil
