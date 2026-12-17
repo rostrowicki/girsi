@@ -71,6 +71,34 @@ func TestAuthRequired(t *testing.T) {
 	}
 }
 
+func TestConfigAPIRedactsToken(t *testing.T) {
+	s, ts, _ := setup(t)
+	cl := loggedInClient(t, s, ts)
+	post := func(body string) string {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/config", strings.NewReader(body))
+		req.Header.Set("Origin", ts.URL)
+		res, err := cl.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	if out := post(`{"key":"twitch.token","value":"oauth:sekret"}`); strings.Contains(out, "sekret") || strings.Contains(out, "error") {
+		t.Fatal(out)
+	}
+	if out := post(`{"key":"twitch.bogus","value":"x"}`); !strings.Contains(out, "error") {
+		t.Fatal(out)
+	}
+	res, _ := cl.Get(ts.URL + "/api/config")
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if strings.Contains(string(b), "sekret") || !strings.Contains(string(b), `"tokenSet":true`) {
+		t.Fatal(string(b))
+	}
+}
+
 func TestHostAndOriginChecks(t *testing.T) {
 	s, ts, _ := setup(t)
 	cl := loggedInClient(t, s, ts)

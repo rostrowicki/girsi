@@ -10,13 +10,23 @@
 <div id="app">
   <nav id="windows" aria-label="Windows"></nav>
   <main>
-    <header id="title"><span id="conn" class="conn off">offline</span><span id="wintitle"></span></header>
+    <header id="title"><span id="conn" class="conn off">offline</span><span id="wintitle"></span><button id="settingsBtn" type="button" title="Settings">⚙ settings</button></header>
     <div id="log" role="log" aria-live="polite"></div>
     <form id="form" autocomplete="off">
       <input id="input" maxlength="500" placeholder="Message or /command (try /help)" autofocus>
     </form>
   </main>
 </div>
+<dialog id="settings">
+  <form id="settingsForm" method="dialog" autocomplete="off">
+    <h2>Settings</h2>
+    <p class="dim" id="cfgPath"></p>
+    <div id="cfgNets"></div>
+    <label>Log directory (restart to apply) <input id="cfgLogDir" placeholder="empty = no logging"></label>
+    <p id="cfgMsg" role="status"></p>
+    <div class="actions"><button type="submit" value="save">Save</button><button type="button" id="cfgClose">Close</button></div>
+  </form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

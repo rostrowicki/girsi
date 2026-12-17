@@ -27,16 +27,27 @@ Prints `http://127.0.0.1:<port>/?t=<token>`; open it once to get a session cooki
 
 ## Config
 
-Default location: `%APPDATA%\girsi\config.toml` (Windows) / `~/.config/girsi/config.toml`. Override with `-config`.
+Default location: `%APPDATA%\girsi\config.toml` (Windows) / `~/.config/girsi/config.toml`. Override with `-config`. The file is created with a default `twitch` chatnet on first start. It is TOML, written with owner-only permissions; the OAuth token is stored in it **in plain text**.
+
+View and edit it from anywhere:
+
+| Where | How |
+|---|---|
+| CLI | `girsi config` (show), `girsi config set twitch.nick mylogin`, `girsi config token` (hidden prompt or stdin), `girsi config setup` (interactive) |
+| TUI / plain / web console | `/config`, `/set nick mylogin`, `/set channels a,b`, `/token oauth:...` |
+| Web UI | `⚙ settings` button (opens automatically when nick or token is missing) |
+
+Tokens are never displayed, only "set"/"not set". Once nick and token are present and `autoconnect` is on, setting them connects immediately. Changes to nick/token/address need `/disconnect` + `/connect` on a live connection; `log_dir` needs a restart.
 
 ```toml
 log_dir = "C:/Users/me/girsi-logs"   # optional; omit to disable logging
 
 [chatnets.twitch]
 nick = "your_login"
+token = "..."                         # or leave empty and use token_env
 autoconnect = true
 channels = ["#channel_a", "channel_b"]
 # address  = "irc.chat.twitch.tv:6697"   # default
 # tls      = true                        # default
-# token_env = "GIRSI_TOKEN"              # default; avoid putting `token` in the file
+# token_env = "GIRSI_TOKEN"              # fallback env var when `token` is empty
 ```

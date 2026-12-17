@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,7 @@ type Core struct {
 
 	mu      sync.Mutex
 	ctx     context.Context
+	started bool
 	nets    map[string]*network
 	windows []*window // creation order
 
@@ -66,12 +68,18 @@ func New(cfg *config.Config, opts Options) *Core {
 func (c *Core) Start(ctx context.Context) {
 	c.mu.Lock()
 	c.ctx = ctx
+	c.started = true
+	var auto []string
+	for name, n := range c.nets {
+		if n.cfg.Autoconnect {
+			auto = append(auto, name)
+		}
+	}
 	c.mu.Unlock()
-	for _, name := range c.cfg.Names() {
-		if c.cfg.Chatnets[name].Autoconnect {
-			if err := c.Connect(name); err != nil {
-				c.addLine(WindowID{name, StatusWindow}, Line{Kind: LineError, Text: err.Error()})
-			}
+	sort.Strings(auto)
+	for _, name := range auto {
+		if err := c.Connect(name); err != nil {
+			c.addLine(WindowID{name, StatusWindow}, Line{Kind: LineError, Text: err.Error()})
 		}
 	}
 }
@@ -194,15 +202,20 @@ func (c *Core) Connect(name string) error {
 		c.mu.Unlock()
 		return fmt.Errorf("%s is already connected", name)
 	}
+	nick := n.cfg.Nick
+	if nick == "" {
+		c.mu.Unlock()
+		return fmt.Errorf("no nick for %s: run /set %s.nick <twitch login>", name, name)
+	}
 	token := n.cfg.ResolveToken()
 	if token == "" {
 		c.mu.Unlock()
-		return fmt.Errorf("no token for %s: set %s or token in the config", name, n.cfg.TokenEnv)
+		return fmt.Errorf("no token for %s: run /token <oauth token> (scopes chat:read chat:edit; saved to the config file) or set %s", name, n.cfg.TokenEnv)
 	}
 	ctx, cancel := context.WithCancel(c.ctx)
 	status := WindowID{name, StatusWindow}
 	cl := conn.New(conn.Config{
-		Addr: n.cfg.Address, TLS: n.cfg.UseTLS(), Nick: n.cfg.Nick, Pass: token,
+		Addr: n.cfg.Address, TLS: n.cfg.UseTLS(), Nick: nick, Pass: token,
 		Caps: twitch.Caps, Channels: append([]string(nil), n.channels...), Dial: c.opts.Dial,
 		Logf: func(f string, a ...any) { c.addLine(status, Line{Kind: LineStatus, Text: fmt.Sprintf(f, a...)}) },
 	})
@@ -212,7 +225,7 @@ func (c *Core) Connect(name string) error {
 
 	c.emit(Event{Kind: EvNetwork, Window: status})
 	go func() {
-		err := cl.Run(ctx, c.handler(name, n.cfg.Nick))
+		err := cl.Run(ctx, c.handler(name, nick))
 		c.mu.Lock()
 		if n.client == cl {
 			n.client, n.cancel = nil, nil
@@ -249,7 +262,13 @@ func (c *Core) Disconnect(name string) error {
 
 // Close disconnects every network.
 func (c *Core) Close() {
-	for _, name := range c.cfg.Names() {
+	c.mu.Lock()
+	names := make([]string, 0, len(c.nets))
+	for name := range c.nets {
+		names = append(names, name)
+	}
+	c.mu.Unlock()
+	for _, name := range names {
 		c.Disconnect(name)
 	}
 }

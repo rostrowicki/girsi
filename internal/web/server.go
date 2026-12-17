@@ -94,6 +94,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/lines", s.handleLines)
 	mux.HandleFunc("POST /api/read", s.handleRead)
 	mux.HandleFunc("POST /api/exec", s.handleExec)
+	mux.HandleFunc("GET /api/config", s.handleConfigGet)
+	mux.HandleFunc("POST /api/config", s.handleConfigSet)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	return s.guard(mux)
 }
@@ -256,6 +258,30 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{})
 	}
+}
+
+func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.c.ConfigView())
+}
+
+type configReq struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// handleConfigSet applies one setting; the response carries the (redacted) status message, never the value.
+func (s *Server) handleConfigSet(w http.ResponseWriter, r *http.Request) {
+	var req configReq
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
+		return
+	}
+	msg, err := s.c.SetConfig(req.Key, req.Value)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"error": err.Error(), "message": msg})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": msg})
 }
 
 type eventDTO struct {

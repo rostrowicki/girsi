@@ -194,4 +194,86 @@ $("input").addEventListener("keydown", (e) => {
   e.target.value = state.history[state.histPos] || "";
 });
 
-refreshState().then(connect);
+function field(label, input, cls) {
+  const l = document.createElement("label");
+  if (cls) l.className = cls;
+  l.append(cls === "check" ? input : label + " ", cls === "check" ? label : input);
+  return l;
+}
+
+function textInput(value, type, placeholder) {
+  const i = document.createElement("input");
+  i.type = type || "text";
+  i.value = value || "";
+  if (placeholder) i.placeholder = placeholder;
+  return i;
+}
+
+function checkInput(value) {
+  const i = document.createElement("input");
+  i.type = "checkbox";
+  i.checked = !!value;
+  return i;
+}
+
+let cfgView = null, cfgInputs = [];
+
+async function openSettings() {
+  cfgView = await api("/api/config");
+  cfgInputs = [];
+  $("cfgPath").textContent = cfgView.path;
+  $("cfgLogDir").value = cfgView.logDir;
+  const box = $("cfgNets");
+  box.replaceChildren();
+  for (const n of cfgView.chatnets) {
+    const fs = document.createElement("fieldset");
+    const lg = document.createElement("legend");
+    lg.textContent = n.name;
+    const add = (key, el, orig) => cfgInputs.push({ net: n.name, key, el, orig });
+    const nick = textInput(n.nick, "text", "Twitch login");
+    const token = textInput("", "password", n.tokenSet ? "set - leave empty to keep" : "OAuth token (chat:read chat:edit)");
+    token.autocomplete = "off";
+    const channels = textInput(n.channels.join(", "), "text", "#channel, #other");
+    const auto = checkInput(n.autoconnect);
+    const addr = textInput(n.address);
+    const tls = checkInput(n.tls);
+    add("address", addr, n.address); add("tls", tls, n.tls); add("channels", channels, n.channels.join(", "));
+    add("autoconnect", auto, n.autoconnect); add("nick", nick, n.nick); add("token", token, "");
+    fs.append(lg, field("Nick", nick), field("OAuth token", token), field("Channels", channels),
+      field("Autoconnect", auto, "check"), field("Address", addr), field("TLS", tls, "check"));
+    box.append(fs);
+  }
+  setCfgMsg("", "");
+  if (!$("settings").open) $("settings").showModal();
+}
+
+function setCfgMsg(text, cls) { const m = $("cfgMsg"); m.textContent = text; m.className = cls; }
+
+async function saveSettings() {
+  const changes = [];
+  if ($("cfgLogDir").value.trim() !== cfgView.logDir) changes.push({ key: "log_dir", value: $("cfgLogDir").value });
+  for (const f of cfgInputs) {
+    const v = f.el.type === "checkbox" ? f.el.checked : f.el.value.trim();
+    if (v !== f.orig && !(f.key === "token" && v === "")) changes.push({ key: f.net + "." + f.key, value: String(v) });
+  }
+  const msgs = [];
+  for (const c of changes) {
+    const res = await api("/api/config", c);
+    if (res.error) { setCfgMsg(c.key + ": " + res.error, "err"); return; }
+    msgs.push(res.message);
+  }
+  await openSettings();
+  setCfgMsg(msgs.length ? msgs.join("; ") : "No changes.", "ok");
+  refreshState();
+}
+
+$("settingsBtn").onclick = () => openSettings();
+$("cfgClose").onclick = () => $("settings").close();
+$("settingsForm").addEventListener("submit", (e) => { e.preventDefault(); saveSettings(); });
+
+async function firstRunSetup() {
+  const cfg = await api("/api/config");
+  if (cfg.chatnets.some((n) => !n.nick || !n.tokenSet)) openSettings();
+}
+
+refreshState().then(connect).then(firstRunSetup);

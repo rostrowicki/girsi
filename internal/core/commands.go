@@ -22,6 +22,10 @@ const helpText = `Commands:
   /me text              send an action to the current channel
   /say text             send text literally (even if it starts with /)
   /raw line             send a raw IRC line
+  /config               show the configuration (tokens are never shown)
+  /set key value        change a setting, e.g. /set nick mylogin, /set channels a,b (keys: nick token
+                        address tls token_env autoconnect channels; or chatnet.key, or log_dir)
+  /token oauth-token    store the OAuth token in the config file and connect if ready
   /quit                 disconnect everything and exit
 Typing text without a leading / sends it to the current channel.`
 
@@ -78,6 +82,18 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 			return err
 		}
 		return cl.Send(ctx, args)
+	case "config":
+		for _, l := range c.ConfigLines() {
+			c.addLine(id, Line{Kind: LineStatus, Text: l})
+		}
+		return nil
+	case "set":
+		return c.setCommand(id, args)
+	case "token":
+		if args == "" {
+			return errors.New("usage: /token <oauth token>  (saved to the config file in plain text)")
+		}
+		return c.setAndReport(id, id.Net+".token", args)
 	case "help":
 		for _, l := range strings.Split(helpText, "\n") {
 			c.addLine(id, Line{Kind: LineStatus, Text: l})

@@ -38,11 +38,18 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:0", "ui: loopback address for the web server")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	args := os.Args[1:]
-	uiMode := len(args) > 0 && args[0] == "ui"
-	if uiMode {
-		args = args[1:]
+	sub := ""
+	if len(args) > 0 && (args[0] == "ui" || args[0] == "config") {
+		sub, args = args[0], args[1:]
 	}
+	uiMode := sub == "ui"
 	flag.CommandLine.Parse(args)
+	if sub == "" && flag.NArg() > 0 && (flag.Arg(0) == "ui" || flag.Arg(0) == "config") {
+		// global flags given before the subcommand: girsi -config path config set ...
+		sub = flag.Arg(0)
+		uiMode = sub == "ui"
+		flag.CommandLine.Parse(flag.Args()[1:])
+	}
 	if *showVersion {
 		fmt.Println("girsi", version)
 		return
@@ -55,9 +62,20 @@ func main() {
 		}
 		*cfgPath = p
 	}
+	if created, err := config.EnsureFile(*cfgPath); err != nil {
+		log.Fatal(err)
+	} else if created {
+		fmt.Fprintf(os.Stderr, "created default config %s (set nick and token with /set and /token, `girsi config`, or the web UI)\n", *cfgPath)
+	}
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if sub == "config" {
+		if err := runConfig(cfg, flag.Args()); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if *nick != "" {
 		if cfg.Chatnets == nil {

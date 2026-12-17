@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +142,61 @@ func TestChatFlowAndCommands(t *testing.T) {
 		if w.ID.Name == "#other" {
 			t.Fatal("parted window still listed")
 		}
+	}
+}
+
+func TestSetConfigPersistsAndAutoconnects(t *testing.T) {
+	s := newServer(t)
+	no := false
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if _, err := config.EnsureFile(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := config.Load(path)
+	n := cfg.Chatnets["twitch"]
+	n.Address, n.TLS = s.ln.Addr().String(), &no
+	cfg.Chatnets["twitch"] = n
+	c := New(cfg, Options{})
+	c.Start(context.Background())
+	t.Cleanup(c.Close)
+
+	status := WindowID{"twitch", StatusWindow}
+	if err := c.Exec(context.Background(), status, "/connect"); err == nil || !strings.Contains(err.Error(), "/set twitch.nick") {
+		t.Fatalf("want nick hint, got %v", err)
+	}
+	if err := c.Exec(context.Background(), status, "/set nick Me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Exec(context.Background(), status, "/connect"); err == nil || !strings.Contains(err.Error(), "/token") {
+		t.Fatalf("want token hint, got %v", err)
+	}
+	if err := c.Exec(context.Background(), status, "/token oauth:sekret"); err != nil {
+		t.Fatal(err)
+	}
+	conn, r := s.accept(t) // setting the token completed the setup and autoconnected
+	_ = conn
+	var seen []string
+	for len(seen) < 3 {
+		seen = append(seen, line(t, r))
+	}
+	if !strings.Contains(strings.Join(seen, "|"), "PASS oauth:sekret") || !strings.Contains(strings.Join(seen, "|"), "NICK me") {
+		t.Fatal(seen)
+	}
+
+	saved, err := config.Load(path)
+	if err != nil || saved.Chatnets["twitch"].Nick != "me" || saved.Chatnets["twitch"].ResolveToken() != "oauth:sekret" {
+		t.Fatalf("%+v %v", saved, err)
+	}
+	for _, l := range c.Lines(status) {
+		if strings.Contains(l.Text, "sekret") {
+			t.Fatalf("token leaked into window: %q", l.Text)
+		}
+	}
+	if v := c.ConfigView(); !v.Chatnets[0].TokenSet {
+		t.Fatalf("%+v", v)
+	}
+	if strings.Contains(strings.Join(c.ConfigLines(), "\n"), "sekret") {
+		t.Fatal("ConfigLines leaked the token")
 	}
 }
 
