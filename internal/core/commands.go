@@ -40,8 +40,9 @@ const keysText = `Key bindings (TUI):
   PgDn / Ctrl+D         scroll down
   Up / Down             input history
   Enter                 send
+  Tab / Shift+Tab       complete commands, chatnets, setting keys, #channels and nicks (cycles)
   Ctrl+C                quit
-Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Up/Down input history, Enter send; click a window in the sidebar.
+Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a window in the sidebar.
 Line mode (-plain): no key bindings; use /win N or /win #channel.`
 
 // Exec runs user input typed in window id: a /command or a chat message.

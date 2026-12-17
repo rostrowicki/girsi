@@ -112,6 +112,9 @@ func (c *Config) Save() error {
 // Keys accepted by Set, besides the global "log_dir".
 var chatnetKeys = []string{"nick", "token", "address", "tls", "token_env", "autoconnect", "channels"}
 
+// ChatnetKeys returns the per-chatnet setting names accepted by Set.
+func ChatnetKeys() []string { return append([]string(nil), chatnetKeys...) }
+
 // Set changes one setting. key is "log_dir" or "<chatnet>.<field>" (nick, token, address, tls, token_env,
 // autoconnect, channels). channels takes a comma- or space-separated list; token accepts an optional "oauth:" prefix.
 func (c *Config) Set(key, value string) error {

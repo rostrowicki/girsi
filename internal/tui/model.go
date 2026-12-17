@@ -36,6 +36,34 @@ type Model struct {
 
 	hist    []string
 	histPos int // == len(hist) when not browsing history
+
+	comp completion
+}
+
+// completion is the state of a Tab cycle; any other key resets it.
+type completion struct {
+	base  string // input before the completed word
+	cands []string
+	idx   int
+}
+
+// complete replaces the last word with the next (or previous) candidate.
+func (m *Model) complete(delta int) {
+	if m.comp.cands == nil {
+		in := m.in.Value()
+		start, cands := m.c.Complete(m.cur, in)
+		if len(cands) == 0 {
+			return
+		}
+		m.comp = completion{base: in[:start], cands: cands, idx: -1}
+		if delta < 0 {
+			m.comp.idx = 0
+		}
+	}
+	n := len(m.comp.cands)
+	m.comp.idx = (m.comp.idx + delta + n) % n
+	m.in.SetValue(m.comp.base + m.comp.cands[m.comp.idx])
+	m.in.CursorEnd()
 }
 
 // Run starts the TUI and blocks until the user quits. The core must already be started.
@@ -178,7 +206,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
-		switch k := msg.String(); k {
+		k := msg.String()
+		if k == "tab" || k == "shift+tab" {
+			if k == "tab" {
+				m.complete(1)
+			} else {
+				m.complete(-1)
+			}
+			return m, nil
+		}
+		m.comp = completion{}
+		switch k {
 		case "ctrl+c":
 			return m, tea.Quit
 		case "alt+w":

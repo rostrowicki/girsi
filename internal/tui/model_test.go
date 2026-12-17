@@ -130,6 +130,31 @@ func TestAltWLeavesChannel(t *testing.T) {
 	}
 }
 
+func TestTabCompletionCycles(t *testing.T) {
+	m, c := testModel(t)
+	c.Report(m.cur, core.LineError, "x") // ensure the window exists with lines
+	m = typeText(t, m, "/part #")
+	tab := tea.KeyMsg{Type: tea.KeyTab}
+	next, _ := m.Update(tab)
+	m = next.(Model)
+	first := m.in.Value()
+	next, _ = m.Update(tab)
+	m = next.(Model)
+	second := m.in.Value()
+	if first == second || !strings.HasPrefix(first, "/part #") || !strings.HasPrefix(second, "/part #") {
+		t.Fatalf("%q then %q", first, second)
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m = next.(Model)
+	if m.in.Value() != first {
+		t.Fatalf("shift+tab: %q, want %q", m.in.Value(), first)
+	}
+	m = typeText(t, m, "x") // any other key ends the cycle
+	if m.comp.cands != nil {
+		t.Fatal("cycle not reset")
+	}
+}
+
 func TestQuitCommand(t *testing.T) {
 	m, _ := testModel(t)
 	m = typeText(t, m, "/quit")

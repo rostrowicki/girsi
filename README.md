@@ -15,7 +15,7 @@ $env:GIRSI_TOKEN = 'oauth:...'   # user token with chat:read chat:edit
 go run ./cmd/girsi -nick your_login -join some_channel
 ```
 
-Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→` cycle windows, `Alt+1..9` jump, `PgUp/PgDn` (or `Ctrl+U/D`) scroll, `↑/↓` input history, `Ctrl+C` quit. `/win N`, `/win #channel` switch windows; `/help` lists commands. Use `-plain` for a line-mode client (pipes/logging).
+Type text to chat in the current window. Keys: `Ctrl+N`/`Ctrl+P` or `Alt+←/→` cycle windows, `Alt+1..9` jump, `PgUp/PgDn` (or `Ctrl+U/D`) scroll, `↑/↓` input history, `Tab`/`Shift+Tab` complete commands, chatnets, setting keys, `#channels` and nicks (cycles; at the start of a message a nick gets `: `), `Alt+W` leave the channel, `Ctrl+C` quit. `/win N`, `/win #channel` switch windows; `/help` lists commands. Use `-plain` for a line-mode client (pipes/logging).
 
 ## Web UI
 

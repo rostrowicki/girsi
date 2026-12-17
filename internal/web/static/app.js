@@ -186,7 +186,29 @@ $("form").addEventListener("submit", async (e) => {
   else if (res && res.focus) { await refreshState(); switchTo(res.focus); }
 });
 
+// Tab completion: the first Tab fetches candidates for the last word, further Tabs cycle (Shift+Tab backwards).
+// Any other key ends the cycle. start is a byte offset; the UTF-8 round trip keeps it valid for JS strings.
+let comp = null;
+
+async function tabComplete(input, dir) {
+  if (!comp) {
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const bytes = enc.encode(input.value);
+    const res = await api("/api/complete", { net: state.cur.net, name: state.cur.name, text: input.value });
+    if (!res.candidates.length) return;
+    comp = { base: dec.decode(bytes.slice(0, res.start)), cands: res.candidates, idx: dir > 0 ? -1 : 0 };
+  }
+  comp.idx = (comp.idx + dir + comp.cands.length) % comp.cands.length;
+  input.value = comp.base + comp.cands[comp.idx];
+}
+
 $("input").addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    if (state.cur) tabComplete(e.target, e.shiftKey ? -1 : 1);
+    return;
+  }
+  if (e.key !== "Shift") comp = null;
   if (e.altKey && /^[1-9]$/.test(e.key)) { const w = state.windows[+e.key - 1]; if (w) { e.preventDefault(); switchTo(w); } return; }
   if (e.altKey && /^[wW]$/.test(e.key)) {
     e.preventDefault();

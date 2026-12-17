@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/lines", s.handleLines)
 	mux.HandleFunc("POST /api/read", s.handleRead)
 	mux.HandleFunc("POST /api/exec", s.handleExec)
+	mux.HandleFunc("POST /api/complete", s.handleComplete)
 	mux.HandleFunc("GET /api/config", s.handleConfigGet)
 	mux.HandleFunc("POST /api/config", s.handleConfigSet)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
@@ -262,6 +263,19 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// handleComplete returns tab-completion candidates for the last word of req.Text.
+func (s *Server) handleComplete(w http.ResponseWriter, r *http.Request) {
+	req, ok := decodeReq(w, r)
+	if !ok {
+		return
+	}
+	start, cands := s.c.Complete(core.WindowID{Net: req.Net, Name: req.Name}, req.Text)
+	if cands == nil {
+		cands = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"start": start, "candidates": cands})
 }
 
 func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {

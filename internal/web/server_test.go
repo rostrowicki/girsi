@@ -99,6 +99,25 @@ func TestConfigAPIRedactsToken(t *testing.T) {
 	}
 }
 
+func TestCompleteAPI(t *testing.T) {
+	s, ts, _ := setup(t)
+	cl := loggedInClient(t, s, ts)
+	req, _ := http.NewRequest("POST", ts.URL+"/api/complete", strings.NewReader(`{"net":"twitch","name":"#a","text":"/jo"}`))
+	req.Header.Set("Origin", ts.URL)
+	res, err := cl.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out struct {
+		Start      int      `json:"start"`
+		Candidates []string `json:"candidates"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil || out.Start != 0 || len(out.Candidates) != 1 || out.Candidates[0] != "/join" {
+		t.Fatalf("%+v %v", out, err)
+	}
+}
+
 func TestHostAndOriginChecks(t *testing.T) {
 	s, ts, _ := setup(t)
 	cl := loggedInClient(t, s, ts)
