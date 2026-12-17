@@ -256,7 +256,11 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		// The error was also added to the window as an error line; the client uses this for feedback only.
 		writeJSON(w, http.StatusOK, map[string]string{"error": err.Error()})
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{})
+		out := map[string]any{}
+		if target, ok := core.JoinTarget(core.WindowID{Net: req.Net, Name: req.Name}, req.Text); ok {
+			out["focus"] = map[string]string{"net": target.Net, "name": target.Name}
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 

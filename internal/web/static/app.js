@@ -183,6 +183,7 @@ $("form").addEventListener("submit", async (e) => {
   if (m) { localWin(m[1]); return; }
   const res = await api("/api/exec", { net: state.cur.net, name: state.cur.name, text });
   if (res && res.quit) document.body.textContent = "girsi has exited.";
+  else if (res && res.focus) { await refreshState(); switchTo(res.focus); }
 });
 
 $("input").addEventListener("keydown", (e) => {

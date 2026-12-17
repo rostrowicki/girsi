@@ -89,6 +89,23 @@ func TestSubmitRunsCommandAndShowsOutput(t *testing.T) {
 	}
 }
 
+func TestJoinSwitchesToNewWindow(t *testing.T) {
+	m, _ := testModel(t)
+	m = typeText(t, m, "/join Newchan")
+	m, cmd := enter(m)
+	next, _ := m.Update(cmd())
+	m = next.(Model)
+	if m.cur.Name != "#newchan" {
+		t.Fatalf("current window %v", m.cur)
+	}
+	m = typeText(t, m, "/join #a") // already known: still switches
+	m, cmd = enter(m)
+	next, _ = m.Update(cmd())
+	if next.(Model).cur.Name != "#a" {
+		t.Fatalf("current window %v", next.(Model).cur)
+	}
+}
+
 func TestQuitCommand(t *testing.T) {
 	m, _ := testModel(t)
 	m = typeText(t, m, "/quit")

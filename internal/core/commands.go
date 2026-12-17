@@ -125,6 +125,19 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 	return fmt.Errorf("unknown command /%s (try /help; use /say to send text starting with /)", cmd)
 }
 
+// JoinTarget reports the window opened by a "/join #channel" input typed in window from, so a UI can
+// switch to it once Exec succeeded.
+func JoinTarget(from WindowID, input string) (WindowID, bool) {
+	cmd, args, _ := strings.Cut(strings.TrimSpace(input), " ")
+	if cmd = strings.ToLower(cmd); cmd != "/join" && cmd != "/j" {
+		return WindowID{}, false
+	}
+	if args = strings.TrimSpace(args); args == "" {
+		return WindowID{}, false
+	}
+	return WindowID{from.Net, config.NormalizeChannel(args)}, true
+}
+
 func orDefault(s, def string) string {
 	if s == "" {
 		return def

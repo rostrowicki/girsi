@@ -172,6 +172,10 @@ func runPlain(ctx context.Context, c *core.Core) {
 			}
 			if err := c.Exec(ctx, current, l); errors.Is(err, core.ErrQuit) {
 				return
+			} else if target, ok := core.JoinTarget(current, l); ok && err == nil {
+				current = target
+				c.MarkRead(current)
+				fmt.Printf("-- window: %s/%s\n", current.Net, current.Name)
 			}
 		}
 	}

@@ -15,7 +15,10 @@ import (
 )
 
 type coreEventMsg core.Event
-type execDoneMsg struct{ err error }
+type execDoneMsg struct {
+	err   error
+	focus core.WindowID // window to switch to, if set
+}
 
 const maxHistory = 200
 
@@ -89,7 +92,14 @@ func (m Model) waitEvent() tea.Cmd {
 }
 
 func (m Model) exec(id core.WindowID, text string) tea.Cmd {
-	return func() tea.Msg { return execDoneMsg{m.c.Exec(m.ctx, id, text)} }
+	return func() tea.Msg {
+		err := m.c.Exec(m.ctx, id, text)
+		done := execDoneMsg{err: err}
+		if target, ok := core.JoinTarget(id, text); ok && err == nil {
+			done.focus = target
+		}
+		return done
+	}
 }
 
 func (m *Model) refresh() {
@@ -160,6 +170,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case execDoneMsg:
 		if errors.Is(msg.err, core.ErrQuit) {
 			return m, tea.Quit
+		}
+		if msg.focus != (core.WindowID{}) {
+			m.wins = m.c.Windows()
+			m.switchTo(msg.focus)
 		}
 		return m, nil
 
