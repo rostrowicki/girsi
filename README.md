@@ -4,6 +4,8 @@
 
 Twitch-focused IRC client in Go. Current state: full-screen TUI, line-mode CLI and web UI (M0–M7).
 
+![girsi](docs/assets/screens.png)
+
 ## Build
 
 `pwsh .\build.ps1 -Version 0.1.0` runs vet and tests, then writes static binaries to `dist\girsi_{windows,linux}_amd64\`. `girsi -version` prints the version. Windows is the primary target; the Linux binary is cross-compiled and only smoke-tested (`-version` under WSL), not tested against Twitch.
