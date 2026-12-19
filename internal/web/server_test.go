@@ -85,6 +85,27 @@ func TestNicksEndpoint(t *testing.T) {
 	}
 }
 
+func TestThemeEndpoint(t *testing.T) {
+	s, ts, _ := setup(t)
+	cl := loggedInClient(t, s, ts)
+	res, err := cl.Get(ts.URL + "/api/theme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var got struct {
+		Name         string   `json:"name"`
+		Tabs         []string `json:"tabs"`
+		TwitchPurple string   `json:"twitchPurple"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 200 || got.Name == "" || len(got.Tabs) == 0 || got.TwitchPurple != "#9146FF" {
+		t.Fatalf("%d %+v", res.StatusCode, got)
+	}
+}
+
 func TestConfigAPIRedactsToken(t *testing.T) {
 	s, ts, _ := setup(t)
 	cl := loggedInClient(t, s, ts)

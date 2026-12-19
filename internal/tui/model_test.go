@@ -12,6 +12,7 @@ import (
 
 	"github.com/rostrowicki/girsi/internal/config"
 	"github.com/rostrowicki/girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/theme"
 )
 
 func testModel(t *testing.T) (Model, *core.Core) {
@@ -236,27 +237,19 @@ func TestInputAboveStatusAtBottom(t *testing.T) {
 	}
 }
 
-func TestThemeCommandSwitchesAndPersists(t *testing.T) {
-	t.Cleanup(func() { applyTheme(themes[0]) })
+func TestThemeEventReappliesTheme(t *testing.T) {
+	t.Cleanup(func() { applyTheme(theme.Default()) })
 	m, c := testModel(t)
 	m = typeText(t, m, "/theme farm")
-	m, _ = enter(m)
-	if theme.Name != "farmland-20" || c.Theme() != "farmland-20" {
-		t.Fatalf("theme = %q, config = %q", theme.Name, c.Theme())
+	m, cmd := enter(m)
+	cmd() // runs /theme through the core, which saves it and emits EvTheme
+	if got, _ := c.CurrentTheme(); got.Name != "farmland-20" {
+		t.Fatalf("config theme = %q", got.Name)
 	}
-	m = typeText(t, m, "/theme nope")
-	m, _ = enter(m)
-	if theme.Name != "farmland-20" || !strings.Contains(lastLines(c, m.cur), "unknown theme") {
-		t.Fatalf("bad theme must be rejected: %s", lastLines(c, m.cur))
+	m.Update(coreEventMsg(core.Event{Kind: core.EvTheme}))
+	if active.Name != "farmland-20" {
+		t.Fatalf("active theme = %q", active.Name)
 	}
-}
-
-func lastLines(c *core.Core, id core.WindowID) string {
-	var sb strings.Builder
-	for _, l := range c.Lines(id) {
-		sb.WriteString(l.Text + "\n")
-	}
-	return sb.String()
 }
 
 func TestRenderNicksUsesChatColors(t *testing.T) {

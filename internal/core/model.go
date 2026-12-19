@@ -95,6 +95,7 @@ const (
 	EvWindowClosed
 	EvNetwork // connection state of Window.Net changed
 	EvNicks   // the member list of Window changed
+	EvTheme   // the colour theme changed
 )
 
 type Event struct {

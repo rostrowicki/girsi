@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/rostrowicki/girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/theme"
 	"github.com/rostrowicki/girsi/internal/twitch"
 )
 
@@ -47,7 +48,7 @@ func renderNicks(members []core.Member, width, height int) string {
 		rows = append(rows, "")
 	}
 	return lipgloss.NewStyle().Width(width - 1).BorderStyle(lipgloss.NormalBorder()).BorderLeft(true).
-		BorderForeground(lipgloss.Color(theme.Dim)).Render(strings.Join(rows, "\n"))
+		BorderForeground(lipgloss.Color(active.Dim)).Render(strings.Join(rows, "\n"))
 }
 
 // sanitize drops control characters so remote text cannot inject terminal escape sequences.
@@ -139,9 +140,9 @@ func renderBar(wins []core.WindowInfo, cur core.WindowID, width int) string {
 		}
 		st := lipgloss.NewStyle()
 		if w.ID.Name == core.StatusWindow && strings.EqualFold(w.ID.Net, "twitch") {
-			st = st.Foreground(lipgloss.Color(twitchPurple))
-		} else if len(theme.Tabs) > 0 {
-			bg := theme.Tabs[i%len(theme.Tabs)]
+			st = st.Foreground(lipgloss.Color(theme.TwitchPurple))
+		} else if len(active.Tabs) > 0 {
+			bg := active.Tabs[i%len(active.Tabs)]
 			st = st.Background(lipgloss.Color(bg)).Foreground(contrastFG(bg))
 		}
 		if w.ID == cur {

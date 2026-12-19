@@ -29,7 +29,7 @@ const helpText = `Commands:
   /token oauth-token    store the OAuth token in the config file and connect if ready
   /auth login|status|refresh  device-code login (needs client_id), token check, manual refresh
   /win [N|#channel]     list windows, or switch to one by number or name
-  /theme [name]         list colour themes or switch (TUI; saved as theme in the config)
+  /theme [name]         list colour themes or switch (saved as theme in the config)
   /keys                 show key bindings
   /quit                 disconnect everything and exit
 Typing text without a leading / sends it to the current channel.`
@@ -46,7 +46,7 @@ const keysText = `Key bindings (TUI):
   Enter                 send
   Tab / Shift+Tab       complete commands, chatnets, setting keys, #channels and nicks (cycles)
   Ctrl+C                quit
-Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Alt+N member list, desktop notification on a mention in a background tab, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a window in the sidebar.
+Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Alt+N member list, desktop notification on a mention in a background tab, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a tab in the bar at the top.
 Line mode (-plain): no key bindings; use /win N or /win #channel.`
 
 // Exec runs user input typed in window id: a /command or a chat message.
@@ -114,6 +114,8 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 			return errors.New("usage: /token <oauth token>  (saved to the config file in plain text)")
 		}
 		return c.setAndReport(id, id.Net+".token", args)
+	case "theme":
+		return c.themeCommand(id, args)
 	case "names", "who":
 		return c.namesCommand(id)
 	case "auth":

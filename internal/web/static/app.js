@@ -3,13 +3,29 @@
 
 const MAX_LINES = 1000;
 const MARKS = [["broadcaster", "~"], ["moderator", "@"], ["vip", "%"], ["subscriber", "+"], ["founder", "+"]];
-const PALETTE = ["#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"];
+const PALETTE = ["#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"]; // until the theme is loaded
 
 const $ = (id) => document.getElementById(id);
-const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0, showNicks: false, missed: 0 };
+const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0, showNicks: false, missed: 0, theme: null };
 
 const key = (w) => w.net + "\n" + w.name;
 const same = (a, b) => a && b && a.net === b.net && a.name === b.name;
+
+// Applies a theme from /api/theme: CSS variables for the page, palette data for tabs and nick colours.
+function applyTheme(t) {
+  state.theme = t;
+  const css = { "--dim": t.dim, "--notice": t.notice, "--error": t.error, "--status": t.status, "--hl": t.highlight, "--own": t.own,
+    "--status-bg": t.statusBg, "--status-fg": t.statusFg, "--input-bg": t.inputBg, "--input-fg": t.inputFg };
+  for (const [k, v] of Object.entries(css)) document.documentElement.style.setProperty(k, v);
+}
+
+async function loadTheme() { applyTheme(await api("/api/theme")); }
+
+// Black or white text for a #rrggbb background.
+function contrast(bg) {
+  const n = parseInt(bg.slice(1), 16);
+  return (299 * (n >> 16) + 587 * ((n >> 8) & 255) + 114 * (n & 255)) / 1000 > 140 ? "#000000" : "#ffffff";
+}
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
@@ -25,7 +41,8 @@ function nickColor(color, nick) {
   if (/^#[0-9A-Fa-f]{6}$/.test(color || "")) return color;
   let h = 2166136261;
   for (const ch of (nick || "").toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  return PALETTE[h % PALETTE.length];
+  const palette = (state.theme && state.theme.nicks.length) ? state.theme.nicks : PALETTE;
+  return palette[h % palette.length];
 }
 
 function span(cls, text) {
@@ -95,17 +112,25 @@ async function loadLines() {
   log.scrollTop = log.scrollHeight;
 }
 
+// Tabs as in the TUI: own background per tab from the theme, the Twitch status tab is purple text without background.
 function renderWindows() {
   const nav = $("windows");
   nav.replaceChildren();
-  let lastNet = null;
+  const multi = new Set(state.windows.map((w) => w.net)).size > 1;
+  const t = state.theme;
   state.windows.forEach((w, i) => {
-    if (w.net !== lastNet) { nav.append(span("net", w.net)); lastNet = w.net; }
     const b = document.createElement("button");
-    b.className = (same(w, state.cur) ? "current " : "") + (w.highlights ? "hl" : w.unread ? "unread" : "");
-    b.append(span("", (i + 1) + ":" + (w.name === "(status)" ? "status" : w.name)));
-    if (w.highlights) b.append(span("badge", "!" + w.highlights));
-    else if (w.unread) b.append(span("badge", "+" + w.unread));
+    b.className = (same(w, state.cur) ? "current " : "") + (w.highlights ? "hl" : "");
+    const name = w.name === "(status)" ? w.net : multi ? w.net + "/" + w.name : w.name;
+    const mark = w.highlights ? " !" + w.highlights : w.unread ? " +" + w.unread : "";
+    b.textContent = (i + 1) + ":" + name + mark;
+    if (w.name === "(status)" && w.net.toLowerCase() === "twitch") {
+      b.style.color = t ? t.twitchPurple : "#9146FF";
+    } else if (t && t.tabs.length) {
+      const bg = t.tabs[i % t.tabs.length];
+      b.style.background = bg;
+      b.style.color = contrast(bg);
+    }
     b.onclick = () => switchTo(w);
     nav.append(b);
   });
@@ -146,10 +171,14 @@ async function refreshNicks() {
   const w = state.cur;
   el.hidden = !(state.showNicks && w && w.name.startsWith("#"));
   if (el.hidden) return;
-  const nicks = await api("/api/nicks?net=" + encodeURIComponent(w.net) + "&name=" + encodeURIComponent(w.name));
+  const members = await api("/api/nicks?net=" + encodeURIComponent(w.net) + "&name=" + encodeURIComponent(w.name));
   if (!state.cur || !same(w, state.cur)) return;
-  el.replaceChildren(span("dim", nicks.length + " here"));
-  for (const n of nicks) el.append(span("nick", n));
+  el.replaceChildren(span("dim", members.length + " here"));
+  for (const m of members) {
+    const n = span("nick", m.name);
+    n.style.color = nickColor(m.color, m.name);
+    el.append(n);
+  }
 }
 
 function toggleNicks() { state.showNicks = !state.showNicks; refreshNicks(); }
@@ -182,6 +211,7 @@ function onEvent(ev) {
     }
     case "opened": case "closed": case "network": refreshState(); break;
     case "nicks": if (state.cur && same(w, state.cur)) refreshNicks(); break;
+    case "theme": loadTheme().then(() => { renderWindows(); loadLines(); refreshNicks(); }); break;
   }
 }
 
@@ -336,4 +366,4 @@ async function firstRunSetup() {
   if (cfg.chatnets.some((n) => !n.nick || !n.tokenSet)) openSettings();
 }
 
-refreshState().then(connect).then(firstRunSetup);
+loadTheme().then(refreshState).then(connect).then(firstRunSetup);

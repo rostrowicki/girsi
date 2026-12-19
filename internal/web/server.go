@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rostrowicki/girsi/internal/core"
+	"github.com/rostrowicki/girsi/internal/theme"
 )
 
 //go:embed static
@@ -99,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/config", s.handleConfigSet)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/nicks", s.handleNicks)
+	mux.HandleFunc("GET /api/theme", s.handleTheme)
 	return s.guard(mux)
 }
 
@@ -220,12 +222,26 @@ func (s *Server) handleLines(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type memberDTO struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
 func (s *Server) handleNicks(w http.ResponseWriter, r *http.Request) {
-	nicks := s.c.Nicks(core.WindowID{Net: r.URL.Query().Get("net"), Name: r.URL.Query().Get("name")})
-	if nicks == nil {
-		nicks = []string{}
+	members := s.c.Members(core.WindowID{Net: r.URL.Query().Get("net"), Name: r.URL.Query().Get("name")})
+	out := make([]memberDTO, len(members))
+	for i, m := range members {
+		out[i] = memberDTO{m.Name, m.Color}
 	}
-	writeJSON(w, http.StatusOK, nicks)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleTheme(w http.ResponseWriter, r *http.Request) {
+	t, _ := s.c.CurrentTheme()
+	writeJSON(w, http.StatusOK, struct {
+		theme.Theme
+		Twitch string `json:"twitchPurple"`
+	}{t, theme.TwitchPurple})
 }
 
 type windowReq struct {
@@ -354,6 +370,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				d.Kind = "network"
 			case core.EvNicks:
 				d.Kind = "nicks"
+			case core.EvTheme:
+				d.Kind = "theme"
 			}
 			b, _ := json.Marshal(d)
 			fmt.Fprintf(w, "data: %s\n\n", b)

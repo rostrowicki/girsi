@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"strings"
+
+	"github.com/rostrowicki/girsi/internal/theme"
 )
 
 // ChatnetView is the editable state of a chatnet. It never contains the token itself.
@@ -39,13 +41,6 @@ func (c *Core) ConfigView() ConfigView {
 	return v
 }
 
-// Theme returns the configured TUI theme name (empty = default).
-func (c *Core) Theme() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.cfg.Theme
-}
-
 // ConfigLines describes the configuration as text; tokens are redacted.
 func (c *Core) ConfigLines() []string {
 	c.mu.Lock()
@@ -61,6 +56,13 @@ func (c *Core) ConfigLines() []string {
 // The returned message never contains the value, so it is safe for tokens. When the chatnet becomes
 // ready (nick and token present, autoconnect on) and is not connected, it connects.
 func (c *Core) SetConfig(key, value string) (string, error) {
+	if key == "theme" {
+		t, err := theme.Find(value)
+		if err != nil {
+			return "", err
+		}
+		value = t.Name
+	}
 	c.mu.Lock()
 	if err := c.cfg.Set(key, value); err != nil {
 		c.mu.Unlock()
@@ -103,6 +105,9 @@ func (c *Core) SetConfig(key, value string) (string, error) {
 		msg += "; restart to apply"
 	}
 	c.mu.Unlock()
+	if key == "theme" {
+		c.emit(Event{Kind: EvTheme})
+	}
 	if connect {
 		if err := c.Connect(name); err != nil {
 			return msg, err
