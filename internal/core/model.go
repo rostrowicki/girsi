@@ -70,6 +70,7 @@ type window struct {
 	unread     int
 	highlights int
 	nicks      map[string]string // lowercase -> display name
+	colors     map[string]string // lowercase -> last Twitch colour seen in chat
 }
 
 func (w *window) add(l Line) {

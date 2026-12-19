@@ -47,6 +47,7 @@ Tokens are never displayed, only "set"/"not set". Once nick and token are presen
 
 ```toml
 log_dir = "C:/Users/me/girsi-logs"   # optional; omit to disable logging
+theme = "ega-com-extended"           # optional TUI theme; also ega-com-extended, farmland-20 (/theme lists, /theme NAME switches)
 
 [chatnets.twitch]
 nick = "your_login"

@@ -81,15 +81,34 @@ func Run(ctx context.Context, c *core.Core) error {
 }
 
 func New(ctx context.Context, c *core.Core, events <-chan core.Event) Model {
+	t, themeErr := findTheme(c.Theme())
+	if themeErr != nil {
+		t = themes[0]
+	}
+	applyTheme(t)
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Focus()
 	in.CharLimit = 500 // Twitch message limit
+	styleInput(&in)
 	m := Model{c: c, ctx: ctx, events: events, in: in, vp: viewport.New(80, 20)}
 	m.wins = c.Windows()
 	m.cur = m.initialWindow()
+	if themeErr != nil && m.cur != (core.WindowID{}) {
+		c.Report(m.cur, core.LineError, themeErr.Error())
+	}
 	c.MarkRead(m.cur)
 	return m
+}
+
+// styleInput paints the input line with the theme; every segment carries the background so no gaps show.
+func styleInput(in *textinput.Model) {
+	base := lipgloss.NewStyle().Background(lipgloss.Color(theme.InputBG))
+	in.TextStyle = base.Foreground(lipgloss.Color(theme.InputFG))
+	in.PromptStyle = base.Foreground(lipgloss.Color(theme.Highlite))
+	in.PlaceholderStyle = base.Foreground(lipgloss.Color(theme.Dim))
+	in.Cursor.Style = base.Foreground(lipgloss.Color(theme.InputFG)).Reverse(true)
+	in.Cursor.TextStyle = in.TextStyle
 }
 
 func (m Model) initialWindow() core.WindowID {
@@ -296,6 +315,10 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 	}
 	m.histPos = len(m.hist)
 
+	if cmd, arg, _ := strings.Cut(text, " "); cmd == "/theme" {
+		m.setTheme(strings.TrimSpace(arg))
+		return m, nil
+	}
 	if cmd, arg, _ := strings.Cut(text, " "); cmd == "/win" || cmd == "/window" {
 		m.wins = m.c.Windows()
 		if id, ok := resolveWindow(m.wins, arg); ok {
@@ -306,6 +329,27 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, m.exec(m.cur, text)
+}
+
+// setTheme switches the theme (or lists them without an argument) and saves the choice.
+func (m *Model) setTheme(name string) {
+	if name == "" {
+		m.c.Report(m.cur, core.LineStatus, "theme: "+theme.Name+" (available: "+strings.Join(themeNames(), ", ")+"; /theme <name> switches)")
+		return
+	}
+	t, err := findTheme(name)
+	if err != nil {
+		m.c.Report(m.cur, core.LineError, err.Error())
+		return
+	}
+	applyTheme(t)
+	styleInput(&m.in)
+	m.refresh()
+	if msg, err := m.c.SetConfig("theme", t.Name); err != nil {
+		m.c.Report(m.cur, core.LineError, err.Error())
+	} else {
+		m.c.Report(m.cur, core.LineStatus, "theme "+t.Name+": "+msg)
+	}
 }
 
 func (m *Model) history(delta int) {
@@ -329,16 +373,18 @@ func (m Model) View() string {
 	if m.c.Connected(m.cur.Net) {
 		state = "connected"
 	}
-	status := dim.Render(fmt.Sprintf("[%s] %s (%s)", sanitize(m.cur.Net), sanitize(m.cur.Name), state))
+	status := lipgloss.NewStyle().Width(m.w).MaxWidth(m.w).Background(lipgloss.Color(theme.StatusBG)).Foreground(lipgloss.Color(theme.StatusFG)).
+		Render(fmt.Sprintf(" [%s] %s (%s)", sanitize(m.cur.Net), sanitize(m.cur.Name), state))
+	input := lipgloss.NewStyle().Width(m.w).MaxWidth(m.w).Background(lipgloss.Color(theme.InputBG)).Render(m.in.View())
 	body := m.vp.View()
 	if m.nickPanel() {
-		body = lipgloss.JoinHorizontal(lipgloss.Top, body, renderNicks(m.c.Nicks(m.cur), nickPanelWidth, m.vp.Height))
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, renderNicks(m.c.Members(m.cur), nickPanelWidth, m.vp.Height))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left,
 		renderBar(m.wins, m.cur, m.w),
 		body,
+		input,
 		status,
-		m.in.View(),
 	)
 }
 

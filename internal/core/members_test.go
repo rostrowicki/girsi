@@ -44,6 +44,19 @@ func TestNicksFollowNamesJoinPartAndChat(t *testing.T) {
 	}
 }
 
+func TestMembersCarryChatColors(t *testing.T) {
+	c := New(&config.Config{Chatnets: map[string]config.Chatnet{"twitch": {Nick: "me", Channels: []string{"#a"}}}}, Options{})
+	h := c.handler("twitch", "me")
+	feed(t, h,
+		":me.tmi.twitch.tv 353 me = #a :quiet",
+		"@display-name=Zoe;color=#FF0000 :zoe!zoe@zoe.tmi.twitch.tv PRIVMSG #a :hi",
+	)
+	want := []Member{{"quiet", ""}, {"Zoe", "#FF0000"}}
+	if got := c.Members(WindowID{"twitch", "#a"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("members = %v, want %v", got, want)
+	}
+}
+
 func TestJoinAndPartPersistChannels(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg := &config.Config{Path: path, Chatnets: map[string]config.Chatnet{"twitch": {Nick: "me", Channels: []string{"#a"}}}}

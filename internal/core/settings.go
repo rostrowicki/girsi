@@ -39,6 +39,13 @@ func (c *Core) ConfigView() ConfigView {
 	return v
 }
 
+// Theme returns the configured TUI theme name (empty = default).
+func (c *Core) Theme() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cfg.Theme
+}
+
 // ConfigLines describes the configuration as text; tokens are redacted.
 func (c *Core) ConfigLines() []string {
 	c.mu.Lock()
@@ -61,7 +68,7 @@ func (c *Core) SetConfig(key, value string) (string, error) {
 	}
 	name, field, _ := strings.Cut(key, ".")
 	var n *network
-	if key != "log_dir" {
+	if key != "log_dir" && key != "theme" {
 		n = c.nets[name]
 		n.cfg = c.cfg.Chatnets[name]
 		if field == "channels" {
@@ -92,7 +99,7 @@ func (c *Core) SetConfig(key, value string) (string, error) {
 			}
 		}
 		connect = !running && c.started && n.cfg.Autoconnect && n.cfg.Nick != "" && n.cfg.ResolveToken() != ""
-	} else {
+	} else if key == "log_dir" {
 		msg += "; restart to apply"
 	}
 	c.mu.Unlock()
@@ -111,7 +118,7 @@ func (c *Core) setCommand(id WindowID, args string) error {
 		return fmt.Errorf("usage: /set <chatnet>.<nick|token|address|tls|token_env|autoconnect|channels|client_id|client_secret|refresh_token> <value>, or /set log_dir <path>")
 	}
 	key, value, _ := strings.Cut(args, " ")
-	if key != "log_dir" && !strings.Contains(key, ".") {
+	if key != "log_dir" && key != "theme" && !strings.Contains(key, ".") {
 		key = id.Net + "." + key
 	}
 	return c.setAndReport(id, key, value)

@@ -25,6 +25,28 @@ func (c *Core) Nicks(id WindowID) []string {
 	return out
 }
 
+// Member is a channel member with the Twitch colour last seen in chat (empty if unknown).
+type Member struct {
+	Name  string
+	Color string
+}
+
+// Members is Nicks with colours.
+func (c *Core) Members(id WindowID) []Member {
+	names := c.Nicks(id)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	w := c.window(id, false)
+	out := make([]Member, len(names))
+	for i, n := range names {
+		out[i].Name = n
+		if w != nil {
+			out[i].Color = w.colors[strings.ToLower(n)]
+		}
+	}
+	return out
+}
+
 // addNick records a member; a display name replaces the lowercase login from JOIN/NAMES.
 func (w *window) addNick(nick string) bool {
 	if nick == "" {

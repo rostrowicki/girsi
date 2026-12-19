@@ -7,6 +7,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/rostrowicki/girsi/internal/config"
 	"github.com/rostrowicki/girsi/internal/core"
@@ -220,5 +222,62 @@ func TestRenderLineAndBar(t *testing.T) {
 	}, core.WindowID{Net: "twitch", Name: core.StatusWindow}, 80)
 	if !strings.Contains(bar, "1:twitch") || !strings.Contains(bar, "2:#a +3") {
 		t.Fatalf("%q", bar)
+	}
+}
+
+func TestInputAboveStatusAtBottom(t *testing.T) {
+	m, _ := testModel(t)
+	lines := strings.Split(m.View(), "\n")
+	if len(lines) != 24 {
+		t.Fatalf("view has %d lines, want 24", len(lines))
+	}
+	if !strings.HasPrefix(lines[22], "> ") || !strings.Contains(lines[23], "connected") && !strings.Contains(lines[23], "offline") {
+		t.Fatalf("input must be above the status line:\n%q\n%q", lines[22], lines[23])
+	}
+}
+
+func TestThemeCommandSwitchesAndPersists(t *testing.T) {
+	t.Cleanup(func() { applyTheme(themes[0]) })
+	m, c := testModel(t)
+	m = typeText(t, m, "/theme farm")
+	m, _ = enter(m)
+	if theme.Name != "farmland-20" || c.Theme() != "farmland-20" {
+		t.Fatalf("theme = %q, config = %q", theme.Name, c.Theme())
+	}
+	m = typeText(t, m, "/theme nope")
+	m, _ = enter(m)
+	if theme.Name != "farmland-20" || !strings.Contains(lastLines(c, m.cur), "unknown theme") {
+		t.Fatalf("bad theme must be rejected: %s", lastLines(c, m.cur))
+	}
+}
+
+func lastLines(c *core.Core, id core.WindowID) string {
+	var sb strings.Builder
+	for _, l := range c.Lines(id) {
+		sb.WriteString(l.Text + "\n")
+	}
+	return sb.String()
+}
+
+func TestRenderNicksUsesChatColors(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	out := renderNicks([]core.Member{{Name: "Zoe", Color: "#FF0000"}}, nickPanelWidth, 4)
+	if !strings.Contains(out, "38;2;255;0;0") {
+		t.Fatalf("member not drawn in its chat colour: %q", out)
+	}
+}
+
+func TestBarTwitchTabHasNoBackground(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	tw := core.WindowID{Net: "twitch", Name: core.StatusWindow}
+	bar := renderBar([]core.WindowInfo{{ID: tw}, {ID: core.WindowID{Net: "twitch", Name: "#a"}}}, tw, 80)
+	first, _, _ := strings.Cut(bar, "48;2;")
+	if !strings.Contains(first, "38;2;145;70;255") || !strings.Contains(first, "mh\x1b") {
+		t.Fatalf("twitch tab must be purple text without background: %q", bar)
+	}
+	if !strings.Contains(bar, "48;2;") {
+		t.Fatalf("other tabs need a background: %q", bar)
 	}
 }

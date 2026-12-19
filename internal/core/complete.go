@@ -9,7 +9,7 @@ import (
 
 var commandNames = []string{
 	"auth", "config", "connect", "disconnect", "exit", "help", "join", "keys", "leave", "me", "msg", "names", "part",
-	"quit", "raw", "say", "set", "token", "who", "win", "window",
+	"quit", "raw", "say", "set", "theme", "token", "who", "win", "window",
 }
 
 // Complete returns tab-completion candidates for the last word of input typed in window id.
@@ -35,7 +35,7 @@ func (c *Core) Complete(id WindowID, input string) (start int, cands []string) {
 	case firstArg && (cmd == "connect" || cmd == "disconnect"):
 		return start, filterPrefix(c.netNames(), lower)
 	case firstArg && cmd == "set":
-		keys := []string{"log_dir"}
+		keys := []string{"log_dir", "theme"}
 		for _, n := range c.netNames() {
 			for _, k := range config.ChatnetKeys() {
 				keys = append(keys, n+"."+k)

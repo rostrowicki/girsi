@@ -15,21 +15,9 @@ import (
 	"github.com/rostrowicki/girsi/internal/twitch"
 )
 
-var (
-	dim       = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	noticeSty = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Italic(true)
-	errorSty  = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-	statusSty = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	highlight = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("5"))
-	ownSty    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14"))
-)
-
 var hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
-// palette is used for users without a Twitch color.
-var palette = []string{"#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"}
-
-// nickColor returns the Twitch-provided color or a stable per-name fallback.
+// nickColor returns the Twitch-provided color or a stable per-name fallback from the theme.
 func nickColor(color, name string) lipgloss.Color {
 	if hexColor.MatchString(color) {
 		return lipgloss.Color(color)
@@ -43,22 +31,23 @@ func nickColor(color, name string) lipgloss.Color {
 const nickPanelWidth = 22
 
 // renderNicks renders the member list as a width x height block.
-func renderNicks(nicks []string, width, height int) string {
+func renderNicks(members []core.Member, width, height int) string {
 	inner := width - 2
 	rows := make([]string, 0, height)
-	rows = append(rows, dim.Render(fmt.Sprintf("%d here", len(nicks))))
-	for i, n := range nicks {
+	rows = append(rows, dim.Render(fmt.Sprintf("%d here", len(members))))
+	for i, m := range members {
 		if len(rows) >= height {
-			rows[height-1] = dim.Render(fmt.Sprintf("+%d more", len(nicks)-i+1))
+			rows[height-1] = dim.Render(fmt.Sprintf("+%d more", len(members)-i+1))
 			break
 		}
-		rows = append(rows, lipgloss.NewStyle().MaxWidth(inner).Render(sanitize(n)))
+		name := sanitize(m.Name)
+		rows = append(rows, lipgloss.NewStyle().MaxWidth(inner).Foreground(nickColor(m.Color, name)).Render(name))
 	}
 	for len(rows) < height {
 		rows = append(rows, "")
 	}
 	return lipgloss.NewStyle().Width(width - 1).BorderStyle(lipgloss.NormalBorder()).BorderLeft(true).
-		BorderForeground(lipgloss.Color("8")).Render(strings.Join(rows, "\n"))
+		BorderForeground(lipgloss.Color(theme.Dim)).Render(strings.Join(rows, "\n"))
 }
 
 // sanitize drops control characters so remote text cannot inject terminal escape sequences.
@@ -130,7 +119,8 @@ func windowLabel(id core.WindowID, multiNet bool) string {
 	return id.Name
 }
 
-// renderBar renders the window list; the current window is reversed, unread windows are marked.
+// renderBar renders the window list: each tab has its own background from the theme, the Twitch status
+// tab is purple text without background, the current tab is bold and underlined, unread tabs carry a counter.
 func renderBar(wins []core.WindowInfo, cur core.WindowID, width int) string {
 	nets := map[string]struct{}{}
 	for _, w := range wins {
@@ -140,18 +130,28 @@ func renderBar(wins []core.WindowInfo, cur core.WindowID, width int) string {
 	for i, w := range wins {
 		label := fmt.Sprintf("%d:%s", i+1, sanitize(windowLabel(w.ID, len(nets) > 1)))
 		switch {
-		case w.ID == cur:
-			label = lipgloss.NewStyle().Reverse(true).Render(" " + label + " ")
 		case w.Highlights > 0:
-			label = highlight.Render(fmt.Sprintf(" %s !%d ", label, w.Highlights))
+			label = fmt.Sprintf(" %s !%d ", label, w.Highlights)
 		case w.Unread > 0:
-			label = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Render(fmt.Sprintf(" %s +%d ", label, w.Unread))
+			label = fmt.Sprintf(" %s +%d ", label, w.Unread)
 		default:
-			label = dim.Render(" " + label + " ")
+			label = " " + label + " "
 		}
-		parts = append(parts, label)
+		st := lipgloss.NewStyle()
+		if w.ID.Name == core.StatusWindow && strings.EqualFold(w.ID.Net, "twitch") {
+			st = st.Foreground(lipgloss.Color(twitchPurple))
+		} else if len(theme.Tabs) > 0 {
+			bg := theme.Tabs[i%len(theme.Tabs)]
+			st = st.Background(lipgloss.Color(bg)).Foreground(contrastFG(bg))
+		}
+		if w.ID == cur {
+			st = st.Bold(true).Underline(true)
+		} else if w.Highlights > 0 {
+			st = st.Bold(true)
+		}
+		parts = append(parts, st.Render(label))
 	}
-	return lipgloss.NewStyle().MaxWidth(max(width, 1)).Render(strings.Join(parts, ""))
+	return lipgloss.NewStyle().MaxWidth(max(width, 1)).Render(strings.Join(parts, " "))
 }
 
 // resolveWindow finds a window by 1-based index or by (case-insensitive) name with optional '#'.

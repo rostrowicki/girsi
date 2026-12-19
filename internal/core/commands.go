@@ -29,6 +29,7 @@ const helpText = `Commands:
   /token oauth-token    store the OAuth token in the config file and connect if ready
   /auth login|status|refresh  device-code login (needs client_id), token check, manual refresh
   /win [N|#channel]     list windows, or switch to one by number or name
+  /theme [name]         list colour themes or switch (TUI; saved as theme in the config)
   /keys                 show key bindings
   /quit                 disconnect everything and exit
 Typing text without a leading / sends it to the current channel.`

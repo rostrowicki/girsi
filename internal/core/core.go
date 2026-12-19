@@ -291,6 +291,12 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 			added := false
 			if w := c.window(WindowID{net, e.Channel}, false); w != nil {
 				added = w.addNick(e.DisplayName)
+				if e.Color != "" {
+					if w.colors == nil {
+						w.colors = map[string]string{}
+					}
+					w.colors[strings.ToLower(e.DisplayName)] = e.Color
+				}
 			}
 			c.mu.Unlock()
 			if added {

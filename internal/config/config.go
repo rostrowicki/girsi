@@ -20,6 +20,7 @@ const (
 
 type Config struct {
 	LogDir   string             `toml:"log_dir,omitempty"` // empty disables logging
+	Theme    string             `toml:"theme,omitempty"`   // TUI colour theme; empty selects the default
 	Chatnets map[string]Chatnet `toml:"chatnets"`
 
 	Path string `toml:"-"` // file the config was loaded from; empty disables Save
@@ -125,8 +126,12 @@ func ChatnetKeys() []string { return append([]string(nil), chatnetKeys...) }
 // autoconnect, channels). channels takes a comma- or space-separated list; token accepts an optional "oauth:" prefix.
 func (c *Config) Set(key, value string) error {
 	value = strings.TrimSpace(value)
-	if key == "log_dir" {
+	switch key {
+	case "log_dir":
 		c.LogDir = value
+		return nil
+	case "theme":
+		c.Theme = value
 		return nil
 	}
 	name, field, ok := strings.Cut(key, ".")
@@ -204,7 +209,7 @@ func parseBool(s string) (bool, error) {
 
 // Describe returns the settings as "key = value" lines. Tokens are never included, only whether one is set.
 func (c *Config) Describe() []string {
-	lines := []string{fmt.Sprintf("log_dir = %q", c.LogDir)}
+	lines := []string{fmt.Sprintf("log_dir = %q", c.LogDir), fmt.Sprintf("theme = %q", c.Theme)}
 	for _, name := range c.Names() {
 		n := c.Chatnets[name]
 		tok := "not set"
