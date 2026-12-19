@@ -85,3 +85,14 @@ Twitch removed the IRC moderation commands, so girsi calls the REST API. Log in 
 | `/clear` | clear chat |
 | `/slow [secs\|off]`, `/followers [duration\|off]` | slow / followers-only mode |
 | `/subscribers`, `/emoteonly`, `/uniquechat` `[on\|off]` | chat modes (no argument turns the mode on) |
+
+Further commands need `girsi auth login -scopes full` (or `/auth login full`), which requests every scope girsi uses:
+
+| Command | Effect |
+|---|---|
+| `/announce [primary\|blue\|green\|orange\|purple] text` | highlighted announcement |
+| `/shoutout nick` | official shoutout |
+| `/raid nick`, `/unraid` | start / cancel a raid (own channel only) |
+| `/title [text]`, `/game [name]` | show or set the channel title / category (owner or editor) |
+| `/w nick text` | whisper (Twitch restricts whispers to accounts with a verified phone) |
+| `/stream [channel]` | live status: title, category, viewers, uptime (works with any token) |

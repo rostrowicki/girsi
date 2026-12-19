@@ -34,11 +34,22 @@ func newModEnv(t *testing.T, scopes ...string) *modEnv {
 		e.mu.Lock()
 		e.reqs = append(e.reqs, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+string(b))
 		e.mu.Unlock()
-		if r.URL.Path == "/users" {
+		switch r.URL.Path {
+		case "/users":
 			io.WriteString(w, `{"data":[{"id":"`+strings.ToUpper(r.URL.Query().Get("login"))+`ID"}]}`)
-			return
+		case "/streams":
+			io.WriteString(w, `{"data":[{"title":"Live!","game_name":"Chess","viewer_count":7,"started_at":"2026-01-01T00:00:00Z"}]}`)
+		case "/channels":
+			if r.Method == http.MethodGet {
+				io.WriteString(w, `{"data":[{"title":"Old title","game_name":"Go"}]}`)
+			} else {
+				w.WriteHeader(http.StatusNoContent)
+			}
+		case "/search/categories":
+			io.WriteString(w, `{"data":[{"id":"1","name":"Chess Boxing"},{"id":"2","name":"Chess"}]}`)
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
-		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(auth.Close)
 	t.Cleanup(api.Close)
@@ -93,6 +104,60 @@ func TestModCommandNeedsScope(t *testing.T) {
 	if e.last() != "" {
 		t.Fatalf("unexpected request %s", e.last())
 	}
+}
+
+func TestChannelCommandsCallHelix(t *testing.T) {
+	e := newModEnv(t, scopeAnnounce, scopeShoutout, scopeRaid, scopeBroadcast, scopeWhisper)
+	own := WindowID{"twitch", "#me"}
+	e.c.window(own, true)
+	other := WindowID{"twitch", "#chan"}
+	ctx := context.Background()
+
+	cases := []struct {
+		id       WindowID
+		in, want string
+	}{
+		{other, "/announce green hello all", `POST /chat/announcements?broadcaster_id=CHANID&moderator_id=100 {"color":"green","message":"hello all"}`},
+		{other, "/announce hi", `POST /chat/announcements?broadcaster_id=CHANID&moderator_id=100 {"message":"hi"}`},
+		{other, "/shoutout @Pal", `POST /chat/shoutouts?from_broadcaster_id=CHANID&moderator_id=100&to_broadcaster_id=PALID `},
+		{own, "/raid pal", `POST /raids?from_broadcaster_id=MEID&to_broadcaster_id=PALID `},
+		{own, "/unraid", `DELETE /raids?broadcaster_id=MEID `},
+		{other, "/title New title", `PATCH /channels?broadcaster_id=CHANID {"title":"New title"}`},
+		{other, "/game chess", `PATCH /channels?broadcaster_id=CHANID {"game_id":"2"}`},
+		{WindowID{"twitch", StatusWindow}, "/w pal hi there", `POST /whispers?from_user_id=100&to_user_id=PALID {"message":"hi there"}`},
+	}
+	for _, tc := range cases {
+		if err := e.c.Exec(ctx, tc.id, tc.in); err != nil {
+			t.Fatalf("%s: %v", tc.in, err)
+		}
+		if got := e.last(); got != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", tc.in, got, tc.want)
+		}
+	}
+	if err := e.c.Exec(ctx, other, "/raid pal"); err == nil || !strings.Contains(err.Error(), "own channel") {
+		t.Errorf("raid from a foreign channel: %v", err)
+	}
+	if err := e.c.Exec(ctx, other, "/stream"); err != nil || !strings.Contains(lastStatus(e.c, other), "7 viewers") {
+		t.Errorf("/stream: %v %q", err, lastStatus(e.c, other))
+	}
+	if err := e.c.Exec(ctx, other, "/title"); err != nil || lastStatus(e.c, other) != "title: Old title" {
+		t.Errorf("/title: %v %q", err, lastStatus(e.c, other))
+	}
+}
+
+func TestFullScopeHintForNewCommands(t *testing.T) {
+	e := newModEnv(t, scopeBans, scopeChat, scopeModes)
+	err := e.c.Exec(context.Background(), WindowID{"twitch", "#chan"}, "/announce hi")
+	if err == nil || !strings.Contains(err.Error(), "/auth login full") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func lastStatus(c *Core, id WindowID) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	w := c.window(id, false)
+	return w.lines[len(w.lines)-1].Text
 }
 
 func TestParseDuration(t *testing.T) {

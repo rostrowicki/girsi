@@ -27,7 +27,7 @@ const helpText = `Commands:
   /set key value        change a setting, e.g. /set nick mylogin, /set channels a,b (keys: nick token
                         address tls token_env autoconnect channels; or chatnet.key, or log_dir)
   /token oauth-token    store the OAuth token in the config file and connect if ready
-  /auth login [mod]|status|refresh  device-code login (needs client_id; mod adds moderation scopes), token check, refresh
+  /auth login [mod|full]|status|refresh  device-code login (needs client_id; mod = moderation, full = everything below), token check, refresh
   /ban nick [reason]    ban a user (moderators; needs /auth login mod)
   /timeout nick [dur] [reason]  time out, default 10m (600, 10m, 2h, 1d)
   /unban nick           lift a ban or timeout (also /untimeout)
@@ -35,6 +35,11 @@ const helpText = `Commands:
   /clear                clear the chat
   /slow [secs|off]  /followers [dur|off]  /subscribers [on|off]  /emoteonly [on|off]  /uniquechat [on|off]
                         chat modes; no argument turns the mode on
+  /announce [color] text  highlighted announcement; /shoutout nick  official shoutout (needs login full)
+  /raid nick  /unraid   start or cancel a raid from your own channel (needs login full)
+  /stream [channel]     live status: title, category, viewers, uptime (any token)
+  /title [text]  /game [name]  show or set the channel title / category (editor or owner; needs login full)
+  /w nick text          whisper (needs login full; Twitch limits whispers to accounts with a verified phone)
   /win [N|#channel]     list windows, or switch to one by number or name
   /theme [name]         list colour themes or switch (saved as theme in the config)
   /keys                 show key bindings
@@ -128,7 +133,8 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 	case "auth":
 		return c.authCommand(ctx, id, args)
 	case "ban", "timeout", "unban", "untimeout", "delete", "clear",
-		"slow", "followers", "subscribers", "emoteonly", "uniquechat":
+		"slow", "followers", "subscribers", "emoteonly", "uniquechat",
+		"announce", "shoutout", "raid", "unraid", "stream", "title", "game", "w", "whisper":
 		_, err := c.modCommand(ctx, id, strings.ToLower(cmd), args)
 		return err
 	case "keys", "keymap":

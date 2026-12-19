@@ -90,7 +90,7 @@ func (c *Core) storeTokens(name string, t twitchauth.Token) error {
 	return nil
 }
 
-const authUsage = "usage: /auth login [mod] | status | refresh  (login mod also requests the moderation scopes)"
+const authUsage = "usage: /auth login [mod|full] | status | refresh  (mod adds the moderation scopes, full adds announce, shoutout, raid, title/game and whispers)"
 
 func (c *Core) authCommand(ctx context.Context, id WindowID, args string) error {
 	c.mu.Lock()

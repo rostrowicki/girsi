@@ -36,6 +36,7 @@ type modCall struct {
 	h           *helix.Client
 	token       string
 	moderator   string
+	login       string // the authorised user
 	broadcaster string
 	channel     string
 }
@@ -43,20 +44,33 @@ type modCall struct {
 // modSetup validates the token (refreshing it if needed), checks the scope and resolves the channel owner.
 func (c *Core) modSetup(ctx context.Context, id WindowID, scope string) (*modCall, error) {
 	if !strings.HasPrefix(id.Name, "#") {
-		return nil, errors.New("moderation commands work in a channel window")
+		return nil, errors.New("this command works in a channel window")
 	}
+	m, err := c.helixAuth(ctx, id.Net, scope)
+	if err != nil {
+		return nil, err
+	}
+	m.channel = strings.TrimPrefix(id.Name, "#")
+	if m.broadcaster, err = c.userID(ctx, m.h, m.token, m.channel); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// helixAuth validates the token (refreshing it if needed) and checks that it has the scope ("" = any token).
+func (c *Core) helixAuth(ctx context.Context, net, scope string) (*modCall, error) {
 	c.mu.Lock()
-	n := c.nets[id.Net]
+	n := c.nets[net]
 	if n == nil {
 		c.mu.Unlock()
-		return nil, fmt.Errorf("unknown chatnet %q", id.Net)
+		return nil, fmt.Errorf("unknown chatnet %q", net)
 	}
 	clientID := n.cfg.ClientID
 	c.mu.Unlock()
 	if clientID == "" {
-		return nil, errors.New("no client id: moderation needs /auth login mod")
+		return nil, errors.New("no client id: run /set client_id <id>, then /auth login mod")
 	}
-	tok, err := c.passFor(id.Net)(ctx)
+	tok, err := c.passFor(net)(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,21 +79,23 @@ func (c *Core) modSetup(ctx context.Context, id WindowID, scope string) (*modCal
 	if err != nil {
 		return nil, fmt.Errorf("token check failed: %w", err)
 	}
-	have := false
-	for _, s := range info.Scopes {
-		if s == scope {
-			have = true
+	if scope != "" {
+		have := false
+		for _, s := range info.Scopes {
+			if s == scope {
+				have = true
+			}
+		}
+		if !have {
+			mode := "full"
+			switch scope {
+			case scopeBans, scopeChat, scopeModes:
+				mode = "mod"
+			}
+			return nil, fmt.Errorf("token lacks scope %s: run /auth login %s", scope, mode)
 		}
 	}
-	if !have {
-		return nil, fmt.Errorf("token lacks scope %s: run /auth login mod", scope)
-	}
-	h := c.helixClient(clientID)
-	m := &modCall{h: h, token: tok, moderator: info.UserID, channel: strings.TrimPrefix(id.Name, "#")}
-	if m.broadcaster, err = c.userID(ctx, h, tok, m.channel); err != nil {
-		return nil, err
-	}
-	return m, nil
+	return &modCall{h: c.helixClient(clientID), token: tok, moderator: info.UserID, login: info.Login}, nil
 }
 
 func (c *Core) userID(ctx context.Context, h *helix.Client, tok, login string) (string, error) {
@@ -140,7 +156,8 @@ func isOff(s string) bool { return s == "off" || s == "0" }
 func (c *Core) modCommand(ctx context.Context, id WindowID, cmd, args string) (handled bool, err error) {
 	switch cmd {
 	case "ban", "timeout", "unban", "untimeout", "delete", "clear",
-		"slow", "followers", "subscribers", "emoteonly", "uniquechat":
+		"slow", "followers", "subscribers", "emoteonly", "uniquechat",
+		"announce", "shoutout", "raid", "unraid", "stream", "title", "game", "w", "whisper":
 	default:
 		return false, nil
 	}
@@ -242,6 +259,9 @@ func (c *Core) runMod(ctx context.Context, id WindowID, cmd, args string) error 
 		}
 		c.status(id, "chat cleared")
 	default:
+		if err := c.channelCommand(ctx, id, cmd, args); err != errNotChannelCmd {
+			return err
+		}
 		return c.chatMode(ctx, id, cmd, fields)
 	}
 	return nil

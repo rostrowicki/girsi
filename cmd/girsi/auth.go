@@ -15,7 +15,7 @@ import (
 )
 
 const authUsage = `usage:
-  girsi auth login [-client-id ID] [-chatnet NAME] [-scopes chat|mod]   device-code login; saves token, refresh token and client id
+  girsi auth login [-client-id ID] [-chatnet NAME] [-scopes chat|mod|full]   device-code login; saves token, refresh token and client id
   girsi auth status [-chatnet NAME]                  validate the stored token
   girsi auth refresh [-chatnet NAME]                 refresh the access token now
 
@@ -29,7 +29,7 @@ func runAuth(cfg *config.Config, args []string) error {
 	fs := flag.NewFlagSet("auth "+args[0], flag.ContinueOnError)
 	clientID := fs.String("client-id", "", "Twitch application client id (saved to the config)")
 	net := fs.String("chatnet", "twitch", "chatnet to update")
-	mode := fs.String("scopes", "chat", "login scopes: chat, or mod to add moderation (ban/timeout/delete/chat modes)")
+	mode := fs.String("scopes", "chat", "login scopes: chat; mod adds moderation (ban/timeout/delete/chat modes); full adds announce, shoutout, raid, title/game, whispers")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}

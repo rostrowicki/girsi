@@ -25,15 +25,22 @@ var DefaultScopes = []string{"chat:read", "chat:edit"}
 // ModScopes additionally allow the Helix moderation commands (/ban, /timeout, /unban, /clear, /delete and the chat modes).
 var ModScopes = append(append([]string{}, DefaultScopes...), "moderator:manage:banned_users", "moderator:manage:chat_messages", "moderator:manage:chat_settings")
 
-// ScopesFor returns the scopes of a login mode: "" or "chat" for chat only, "mod" for chat plus moderation.
+// FullScopes add announcements, shoutouts, raids, channel title/category and whispers.
+var FullScopes = append(append([]string{}, ModScopes...), "moderator:manage:announcements", "moderator:manage:shoutouts",
+	"channel:manage:raids", "channel:manage:broadcast", "user:manage:whispers")
+
+// ScopesFor returns the scopes of a login mode: "" or "chat" for chat only, "mod" for chat plus moderation,
+// "full" for everything girsi can do.
 func ScopesFor(mode string) ([]string, error) {
 	switch strings.ToLower(mode) {
 	case "", "chat":
 		return DefaultScopes, nil
 	case "mod":
 		return ModScopes, nil
+	case "full":
+		return FullScopes, nil
 	}
-	return nil, fmt.Errorf("unknown login mode %q (chat or mod)", mode)
+	return nil, fmt.Errorf("unknown login mode %q (chat, mod or full)", mode)
 }
 
 // APIError is an error response from Twitch (HTTP 4xx). It means the request was understood and
