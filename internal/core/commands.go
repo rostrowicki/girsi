@@ -42,6 +42,7 @@ const helpText = `Commands:
   /w nick text          whisper (needs login full; Twitch limits whispers to accounts with a verified phone)
   /win [N|#channel]     list windows, or switch to one by number or name
   /theme [name]         list colour themes or switch (saved as theme in the config)
+  /ignore [nick]        hide a user's chat (no argument lists); /unignore nick undoes it
   /keys                 show key bindings
   /quit                 disconnect everything and exit
 Typing text without a leading / sends it to the current channel.`
@@ -128,6 +129,8 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 		return c.setAndReport(id, id.Net+".token", args)
 	case "theme":
 		return c.themeCommand(id, args)
+	case "ignore", "unignore":
+		return c.ignoreCommand(id, strings.ToLower(cmd) == "ignore", args)
 	case "names", "who":
 		return c.namesCommand(id)
 	case "auth":

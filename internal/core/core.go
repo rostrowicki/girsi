@@ -292,6 +292,9 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 		c.updateNicks(net, m)
 		switch e := twitch.Decode(m).(type) {
 		case twitch.Chat:
+			if c.isIgnored(net, e.Login) {
+				return
+			}
 			c.mu.Lock()
 			added := false
 			if w := c.window(WindowID{net, e.Channel}, false); w != nil {
@@ -318,9 +321,13 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 		case twitch.UserNotice:
 			c.addLine(WindowID{net, e.Channel}, Line{Time: e.Time, Kind: LineNotice, Text: twitch.Describe(e)})
 		case twitch.ClearChat:
-			c.addLine(WindowID{net, e.Channel}, Line{Kind: LineNotice, Text: twitch.Describe(e)})
+			wid := WindowID{net, e.Channel}
+			c.addLine(wid, Line{Kind: LineNotice, Text: twitch.Describe(e)})
+			c.markDeleted(wid, func(l Line) bool { return e.Target == "" || strings.EqualFold(l.Nick, e.Target) })
 		case twitch.ClearMsg:
-			c.addLine(WindowID{net, e.Channel}, Line{Kind: LineNotice, Text: twitch.Describe(e)})
+			wid := WindowID{net, e.Channel}
+			c.addLine(wid, Line{Kind: LineNotice, Text: twitch.Describe(e)})
+			c.markDeleted(wid, func(l Line) bool { return e.TargetMsgID != "" && l.ID == e.TargetMsgID })
 		case twitch.Reconnect:
 			c.addLine(status, Line{Kind: LineStatus, Text: twitch.Describe(e)})
 		}

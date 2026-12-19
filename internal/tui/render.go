@@ -96,6 +96,9 @@ func renderLine(l core.Line, width int) string {
 		body = noticeSty.Render("-!- " + text)
 	}
 	out := ts + " " + body
+	if l.Deleted {
+		out = ts + " " + lipgloss.NewStyle().Strikethrough(true).Faint(true).Render("<"+marks+nick+"> "+text)
+	}
 	if width > 0 {
 		out = lipgloss.NewStyle().Width(width).Render(out)
 	}

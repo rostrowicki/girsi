@@ -179,6 +179,7 @@ type lineDTO struct {
 	Text      string     `json:"text"`
 	Bits      int        `json:"bits,omitempty"`
 	Highlight bool       `json:"highlight,omitempty"`
+	Deleted   bool       `json:"deleted,omitempty"`
 }
 
 var kindNames = map[core.LineKind]string{
@@ -187,7 +188,7 @@ var kindNames = map[core.LineKind]string{
 }
 
 func toLineDTO(l core.Line) lineDTO {
-	d := lineDTO{Time: l.Time, Kind: kindNames[l.Kind], Nick: l.Nick, Color: l.Color, Text: l.Text, Bits: l.Bits, Highlight: l.Highlight}
+	d := lineDTO{Time: l.Time, Kind: kindNames[l.Kind], Nick: l.Nick, Color: l.Color, Text: l.Text, Bits: l.Bits, Highlight: l.Highlight, Deleted: l.Deleted}
 	for _, b := range l.Badges {
 		d.Badges = append(d.Badges, badgeDTO{b.Name, b.Version})
 	}
@@ -240,8 +241,9 @@ func (s *Server) handleTheme(w http.ResponseWriter, r *http.Request) {
 	t, _ := s.c.CurrentTheme()
 	writeJSON(w, http.StatusOK, struct {
 		theme.Theme
-		Twitch string `json:"twitchPurple"`
-	}{t, theme.TwitchPurple})
+		Twitch string   `json:"twitchPurple"`
+		Themes []string `json:"themes"`
+	}{t, theme.TwitchPurple, theme.Names()})
 }
 
 type windowReq struct {
@@ -372,6 +374,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				d.Kind = "nicks"
 			case core.EvTheme:
 				d.Kind = "theme"
+			case core.EvLines:
+				d.Kind = "lines"
 			}
 			b, _ := json.Marshal(d)
 			fmt.Fprintf(w, "data: %s\n\n", b)

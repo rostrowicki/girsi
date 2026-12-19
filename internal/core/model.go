@@ -41,6 +41,7 @@ type Line struct {
 	Text      string
 	Bits      int
 	Highlight bool
+	Deleted   bool   // removed by a moderator (timeout, ban or delete)
 	ID        string // Twitch message id (chat lines)
 }
 
@@ -97,6 +98,7 @@ const (
 	EvNetwork // connection state of Window.Net changed
 	EvNicks   // the member list of Window changed
 	EvTheme   // the colour theme changed
+	EvLines   // existing lines of Window changed (e.g. marked deleted)
 )
 
 type Event struct {

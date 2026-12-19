@@ -31,6 +31,8 @@ go run ./cmd/girsi ui -nick your_login -join some_channel   # or use the config 
 
 Prints `http://127.0.0.1:<port>/?t=<token>`; open it once to get a session cookie. The server listens on loopback only (`-listen` must be a loopback IP), checks `Host`/`Origin`, and the token changes on every start. Same commands as the TUI; `Alt+1..9` switches windows, `Alt+N` toggles the member list; a mention in a background tab raises a desktop notification (after you allow it) and a counter in the tab title. Emotes load from Twitch's CDN.
 
+Point-and-click controls (all run the slash commands, so they need the matching Helix scopes): **Chat ▾** (slow/followers/subscribers/emote-only/unique modes, clear chat) and **Channel ▾** (stream info, title, category, announcement, shoutout, raid) in the header; click any nickname in the log or member list for a user menu (mention, whisper, timeout presets, ban, unban, delete latest, shoutout, ignore); `×` on a tab parts the channel, `+ join channel` opens a prompt; settings has login buttons and a theme dropdown. URLs in messages are clickable. Deleted/purged messages are shown struck through (TUI too). `/ignore [nick]` and `/unignore nick` hide a chatter and persist per chatnet in the config (`ignore = [...]`).
+
 ## Config
 
 Default location: `%APPDATA%\girsi\config.toml` (Windows) / `~/.config/girsi/config.toml`. Override with `-config`. The file is created with a default `twitch` chatnet on first start. It is TOML, written with owner-only permissions; the OAuth token is stored in it **in plain text**.

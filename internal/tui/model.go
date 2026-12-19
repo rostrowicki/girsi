@@ -222,6 +222,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				styleInput(&m.in)
 				m.refresh()
 			}
+		case ev.Kind == core.EvLines && ev.Window == m.cur:
+			m.refresh()
 		case ev.Kind == core.EvWindowClosed && ev.Window == m.cur:
 			m.cur = core.WindowID{}
 			m.switchTo(core.WindowID{Net: ev.Window.Net, Name: core.StatusWindow})

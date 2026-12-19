@@ -46,6 +46,25 @@ function span(cls, text) {
   return s;
 }
 
+// Appends plain text, turning http(s) URLs into links (rel=noopener; only the http and https schemes).
+function appendLinked(out, str) {
+  const re = /https?:\/\/[^\s<>"]+/g;
+  let pos = 0, m;
+  while ((m = re.exec(str))) {
+    let url = m[0].replace(/[.,;:!?)\]]+$/, "");
+    let href = "";
+    try { const u = new URL(url); if (u.protocol === "http:" || u.protocol === "https:") href = u.href; } catch { /* not a URL */ }
+    if (!href) continue;
+    out.append(str.slice(pos, m.index));
+    const a = document.createElement("a");
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = url;
+    out.append(a);
+    pos = m.index + url.length;
+    re.lastIndex = pos;
+  }
+  out.append(str.slice(pos));
+}
+
 // Renders message text, replacing emote ranges (rune offsets) with images from Twitch's CDN.
 function renderText(text, emotes) {
   const out = span("text");
@@ -53,7 +72,7 @@ function renderText(text, emotes) {
   let pos = 0;
   for (const e of emotes || []) {
     if (e.start < pos || e.end >= runes.length || !/^[A-Za-z0-9_]+$/.test(e.id)) continue;
-    out.append(runes.slice(pos, e.start).join(""));
+    appendLinked(out, runes.slice(pos, e.start).join(""));
     const img = document.createElement("img");
     img.className = "emote";
     img.alt = runes.slice(e.start, e.end + 1).join("");
@@ -62,17 +81,23 @@ function renderText(text, emotes) {
     out.append(img);
     pos = e.end + 1;
   }
-  out.append(runes.slice(pos).join(""));
+  appendLinked(out, runes.slice(pos).join(""));
   return out;
 }
 
 function renderLine(l) {
   const row = document.createElement("div");
-  row.className = "line " + l.kind + (l.highlight ? " hl" : "");
+  row.className = "line " + l.kind + (l.highlight ? " hl" : "") + (l.deleted ? " deleted" : "");
   const d = new Date(l.time);
   row.append(span("ts", String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")));
   const marks = (l.badges || []).map((b) => (MARKS.find((m) => m[0] === b.name) || [, ""])[1]).join("");
-  const nick = () => { const n = span("nick", l.nick); n.style.color = l.kind.startsWith("own") ? "" : nickColor(l.color, l.nick); return n; };
+  const nick = () => {
+    const n = span("nick", l.nick);
+    const own = l.kind.startsWith("own");
+    n.style.color = own ? "" : nickColor(l.color, l.nick);
+    if (!own) n.dataset.nick = l.nick;
+    return n;
+  };
   switch (l.kind) {
     case "chat": case "own":
       row.append(span("mark", "<" + marks), nick(), span("mark", "> "), renderText(l.text, l.emotes));
@@ -125,11 +150,25 @@ function renderWindows() {
     b.append(label);
     if (w.highlights) b.append(span("badge", "!" + w.highlights));
     else if (w.unread) b.append(span("badge", "+" + w.unread));
+    if (w.name.startsWith("#")) {
+      const x = span("close", "×");
+      x.title = "Leave " + w.name;
+      x.onclick = (e) => { e.stopPropagation(); execCmd("/part " + w.name, w); };
+      b.append(x);
+    }
     b.onclick = () => switchTo(w);
     nav.append(b);
   });
+  if (state.windows.length) {
+    const add = document.createElement("button");
+    add.className = "add";
+    add.textContent = "+ join channel";
+    add.onclick = joinDialog;
+    nav.append(add);
+  }
   const w = state.cur;
   $("wintitle").textContent = w ? w.net + " " + w.name : "";
+  $("tools").hidden = !(w && w.name.startsWith("#"));
   const on = w && state.connected[w.net];
   $("conn").textContent = on ? "connected" : "offline";
   $("conn").className = "conn " + (on ? "on" : "off");
@@ -170,6 +209,7 @@ async function refreshNicks() {
   el.replaceChildren(span("dim", members.length + " here"));
   for (const m of members) {
     const n = span("nick", m.name);
+    n.dataset.nick = m.name;
     n.style.color = nickColor(m.color, m.name);
     el.append(n);
   }
@@ -205,6 +245,7 @@ function onEvent(ev) {
     }
     case "opened": case "closed": case "network": refreshState(); break;
     case "nicks": if (state.cur && same(w, state.cur)) refreshNicks(); break;
+    case "lines": if (state.cur && same(w, state.cur)) loadLines(); break;
     case "theme": loadTheme().then(() => { renderWindows(); loadLines(); refreshNicks(); }); break;
   }
 }
@@ -234,10 +275,17 @@ $("form").addEventListener("submit", async (e) => {
   state.histPos = state.history.length;
   const m = /^\/win(?:dow)?\s+(.+)$/.exec(text);
   if (m) { localWin(m[1]); return; }
-  const res = await api("/api/exec", { net: state.cur.net, name: state.cur.name, text });
+  await execCmd(text);
+});
+
+// Runs a command in a window (default: the current one) and handles quit and /join focus.
+async function execCmd(text, w = state.cur) {
+  if (!w) return null;
+  const res = await api("/api/exec", { net: w.net, name: w.name, text });
   if (res && res.quit) document.body.textContent = "girsi has exited.";
   else if (res && res.focus) { await refreshState(); switchTo(res.focus); }
-});
+  return res;
+}
 
 // Tab completion: the first Tab fetches candidates for the last word, further Tabs cycle (Shift+Tab backwards).
 // Any other key ends the cycle. start is a byte offset; the UTF-8 round trip keeps it valid for JS strings.
@@ -325,8 +373,25 @@ async function openSettings() {
     add("client_id", clientId, n.clientId);
     fs.append(lg, field("Nick", nick), field("OAuth token", token), field("Client id", clientId), field("Channels", channels),
       field("Autoconnect", auto, "check"), field("Address", addr), field("TLS", tls, "check"));
+    const row = document.createElement("div");
+    row.className = "authrow";
+    for (const [label, mode, tip] of [["Log in (chat)", "", "chat:read chat:edit"], ["Log in + moderation", " mod", "ban, timeout, delete, chat modes"],
+      ["Log in (all features)", " full", "moderation, announce, shoutout, raid, title/game, whispers"], ["Check token", "status", ""]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label; b.title = tip;
+      b.onclick = () => authAction(n.name, mode === "status" ? "/auth status" : "/auth login" + mode);
+      row.append(b);
+    }
+    fs.append(row);
     box.append(fs);
   }
+  const sel = $("cfgTheme");
+  sel.replaceChildren(...((state.theme && state.theme.themes) || []).map((name) => {
+    const o = document.createElement("option");
+    o.value = o.textContent = name;
+    o.selected = state.theme.name === name;
+    return o;
+  }));
   setCfgMsg("", "");
   if (!$("settings").open) $("settings").showModal();
 }
@@ -352,8 +417,167 @@ async function saveSettings() {
 }
 
 $("settingsBtn").onclick = () => openSettings();
+$("cfgTheme").onchange = (e) => execCmd("/theme " + e.target.value, state.cur || state.windows[0]);
+
+// Runs an /auth command in the chatnet's status window and shows it (the device code is printed there).
+async function authAction(net, cmd) {
+  const w = state.windows.find((x) => x.net === net && x.name === "(status)");
+  if (!w) return;
+  $("settings").close();
+  await switchTo(w);
+  await execCmd(cmd, w);
+}
 $("cfgClose").onclick = () => $("settings").close();
 $("settingsForm").addEventListener("submit", (e) => { e.preventDefault(); saveSettings(); });
+
+// ---- Popup menus and prompts: buttons and dropdowns for the commands (everything goes through /api/exec) ----
+
+let menuOpen = false;
+
+function closeMenu() { $("menu").hidden = true; menuOpen = false; }
+
+// items: {hdr}, {sep: true}, or {label, run, danger}. at: an element (opens below it) or a mouse event.
+function showMenu(at, items) {
+  const menu = $("menu");
+  menu.replaceChildren();
+  for (const it of items) {
+    if (it.sep) { menu.append(Object.assign(document.createElement("div"), { className: "sep" })); continue; }
+    if (it.hdr) { menu.append(span("hdr", it.hdr)); continue; }
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = it.label; b.setAttribute("role", "menuitem");
+    if (it.danger) b.className = "danger";
+    b.onclick = () => { closeMenu(); it.run(); };
+    menu.append(b);
+  }
+  menu.hidden = false;
+  menuOpen = true;
+  const r = at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.clientX, bottom: at.clientY };
+  menu.style.left = Math.max(0, Math.min(r.left, innerWidth - menu.offsetWidth - 4)) + "px";
+  menu.style.top = Math.max(0, Math.min(r.bottom, innerHeight - menu.offsetHeight - 4)) + "px";
+  const first = menu.querySelector("button");
+  if (first) first.focus();
+}
+
+document.addEventListener("mousedown", (e) => { if (menuOpen && !$("menu").contains(e.target)) closeMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) { closeMenu(); $("input").focus(); } });
+window.addEventListener("resize", closeMenu);
+$("menu").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const bs = [...$("menu").querySelectorAll("button")];
+  const i = bs.indexOf(document.activeElement);
+  bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus();
+});
+
+// Modal prompt with text fields; resolves to {name: value} or null. confirm-only when fields is empty.
+function ask(title, fields, opts = {}) {
+  const dlg = $("prompt");
+  $("promptTitle").textContent = title;
+  $("promptText").textContent = opts.text || "";
+  $("promptOk").textContent = opts.ok || "OK";
+  $("promptOk").className = opts.danger ? "danger" : "";
+  const box = $("promptFields");
+  box.replaceChildren();
+  const inputs = fields.map((f) => {
+    const l = document.createElement("label");
+    const i = f.options ? document.createElement("select") : textInput(f.value, "text", f.placeholder);
+    if (f.options) for (const o of f.options) i.append(new Option(o, o));
+    if (f.value && f.options) i.value = f.value;
+    if (f.required) i.required = true;
+    l.append(f.label + " ", i);
+    box.append(l);
+    return [f.name, i];
+  });
+  return new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue === "ok" ? Object.fromEntries(inputs.map(([n, i]) => [n, i.value.trim()])) : null);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+    if (inputs.length) inputs[0][1].focus();
+  });
+}
+$("promptCancel").onclick = () => $("prompt").close("cancel");
+
+const cmdNick = (n) => n.replace(/^@/, "");
+
+// Slash-command runners for the current channel window.
+const run = (text) => () => execCmd(text);
+function runAsk(title, fields, build, opts) {
+  return async () => {
+    const v = await ask(title, fields, opts);
+    if (v) { const text = build(v); if (text) execCmd(text); }
+  };
+}
+
+function chatMenu() {
+  return [
+    { hdr: "Slow mode" },
+    ...[["Off", "off"], ["5 seconds", "5"], ["30 seconds", "30"], ["2 minutes", "120"]].map(([l, a]) => ({ label: l, run: run("/slow " + a) })),
+    { sep: true }, { hdr: "Followers-only" },
+    ...[["Off", "off"], ["All followers", ""], ["10 minutes", "10m"], ["1 hour", "1h"], ["1 day", "1d"]].map(([l, a]) => ({ label: l, run: run("/followers " + a) })),
+    { sep: true }, { hdr: "Other modes" },
+    { label: "Subscribers-only on", run: run("/subscribers on") }, { label: "Subscribers-only off", run: run("/subscribers off") },
+    { label: "Emote-only on", run: run("/emoteonly on") }, { label: "Emote-only off", run: run("/emoteonly off") },
+    { label: "Unique chat on", run: run("/uniquechat on") }, { label: "Unique chat off", run: run("/uniquechat off") },
+    { sep: true },
+    { label: "Clear chat…", danger: true, run: async () => { if (await ask("Clear chat", [], { text: "Remove all messages from " + state.cur.name + " for everyone?", ok: "Clear", danger: true })) execCmd("/clear"); } },
+  ];
+}
+
+function channelMenu() {
+  return [
+    { label: "Stream info", run: run("/stream") },
+    { label: "Show title", run: run("/title") }, { label: "Show category", run: run("/game") },
+    { sep: true },
+    { label: "Set title…", run: runAsk("Set title", [{ name: "t", label: "Title", required: true }], (v) => "/title " + v.t) },
+    { label: "Set category…", run: runAsk("Set category", [{ name: "g", label: "Category", required: true }], (v) => "/game " + v.g) },
+    { sep: true },
+    { label: "Announcement…", run: runAsk("Announcement", [{ name: "c", label: "Colour", options: ["primary", "blue", "green", "orange", "purple"] }, { name: "t", label: "Text", required: true }], (v) => "/announce " + v.c + " " + v.t) },
+    { label: "Shoutout…", run: runAsk("Shoutout", [{ name: "n", label: "Channel", required: true }], (v) => "/shoutout " + cmdNick(v.n)) },
+    { sep: true },
+    { label: "Raid…", run: runAsk("Raid", [{ name: "n", label: "Target channel", required: true }], (v) => "/raid " + cmdNick(v.n), { text: "Only works from your own channel.", ok: "Raid" }) },
+    { label: "Cancel raid", run: run("/unraid") },
+  ];
+}
+
+function userMenu(nick) {
+  const input = $("input");
+  return [
+    { hdr: nick },
+    { label: "Mention", run: () => { input.value += (input.value && !input.value.endsWith(" ") ? " " : "") + "@" + nick + " "; input.focus(); } },
+    { label: "Whisper…", run: runAsk("Whisper to " + nick, [{ name: "t", label: "Message", required: true }], (v) => "/w " + nick + " " + v.t) },
+    { label: "Open on twitch.tv", run: () => window.open("https://www.twitch.tv/" + encodeURIComponent(nick.toLowerCase()), "_blank", "noopener,noreferrer") },
+    { sep: true }, { hdr: "Moderation" },
+    ...[["Timeout 1 minute", "1m"], ["Timeout 10 minutes", "10m"], ["Timeout 1 hour", "1h"], ["Timeout 1 day", "1d"]].map(([l, d]) => ({ label: l, run: run("/timeout " + nick + " " + d) })),
+    { label: "Timeout…", run: runAsk("Timeout " + nick, [{ name: "d", label: "Duration (e.g. 600, 10m, 2h, 1d)", value: "10m", required: true }, { name: "r", label: "Reason" }], (v) => "/timeout " + nick + " " + v.d + " " + v.r) },
+    { label: "Ban…", danger: true, run: runAsk("Ban " + nick, [{ name: "r", label: "Reason" }], (v) => "/ban " + nick + " " + v.r, { ok: "Ban", danger: true }) },
+    { label: "Unban / untimeout", run: run("/unban " + nick) },
+    { label: "Delete latest message", run: run("/delete " + nick) },
+    { label: "Shoutout", run: run("/shoutout " + nick) },
+    { sep: true },
+    { label: "Ignore", run: run("/ignore " + nick) }, { label: "Stop ignoring", run: run("/unignore " + nick) },
+  ];
+}
+
+$("chatMenuBtn").onclick = (e) => showMenu(e.currentTarget, chatMenu());
+$("chanMenuBtn").onclick = (e) => showMenu(e.currentTarget, channelMenu());
+for (const area of [$("log"), $("nicks")]) {
+  area.addEventListener("click", (e) => {
+    const n = e.target.closest(".nick[data-nick]");
+    if (n && state.cur && state.cur.name.startsWith("#")) { e.stopPropagation(); showMenu(e, userMenu(n.dataset.nick)); }
+  });
+}
+
+function joinDialog() {
+  const net = (state.cur || state.windows[0] || {}).net;
+  if (!net) return;
+  ask("Join channel", [{ name: "c", label: "Channel", placeholder: "#channel", required: true }]).then((v) => {
+    if (v) execCmd("/join " + v.c, state.windows.find((w) => w.net === net && w.name === "(status)") || state.cur);
+  });
+}
 
 async function firstRunSetup() {
   const cfg = await api("/api/config");

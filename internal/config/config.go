@@ -40,6 +40,7 @@ type Chatnet struct {
 	RefreshToken string   `toml:"refresh_token,omitempty"`
 	Autoconnect  bool     `toml:"autoconnect"`
 	Channels     []string `toml:"channels"`
+	Ignore       []string `toml:"ignore,omitempty"` // lowercase logins whose chat is hidden (/ignore)
 }
 
 // DefaultPath returns the default config file location.
