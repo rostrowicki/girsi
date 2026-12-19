@@ -63,9 +63,11 @@ type RoomState struct {
 	Tags    map[string]string // only the keys present in this update
 }
 
+// UserState describes the logged-in user in Channel. Mod is the "mod" tag (1 for moderators).
 type UserState struct {
 	Channel string
 	Badges  []Badge
+	Mod     bool
 }
 
 type Reconnect struct{}
@@ -140,7 +142,7 @@ func Decode(m *irc.Message) Event {
 		if ch == "" {
 			return nil
 		}
-		return UserState{Channel: ch, Badges: ParseBadges(m.Tags["badges"])}
+		return UserState{Channel: ch, Badges: ParseBadges(m.Tags["badges"]), Mod: m.Tags["mod"] == "1"}
 	case "RECONNECT":
 		return Reconnect{}
 	}

@@ -57,6 +57,8 @@ type Core struct {
 	subID int
 
 	userIDs map[string]string // login -> Helix user id (guarded by mu)
+
+	scopes map[string]scopeEntry // token -> validated scopes (guarded by mu)
 }
 
 func New(cfg *config.Config, opts Options) *Core {
@@ -166,7 +168,7 @@ func (c *Core) Windows() []WindowInfo {
 	defer c.mu.Unlock()
 	out := make([]WindowInfo, len(c.windows))
 	for i, w := range c.windows {
-		out[i] = WindowInfo{w.id, w.unread, w.highlights}
+		out[i] = WindowInfo{w.id, w.unread, w.highlights, w.role}
 	}
 	return out
 }
@@ -328,6 +330,8 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 			wid := WindowID{net, e.Channel}
 			c.addLine(wid, Line{Kind: LineNotice, Text: twitch.Describe(e)})
 			c.markDeleted(wid, func(l Line) bool { return e.TargetMsgID != "" && l.ID == e.TargetMsgID })
+		case twitch.UserState:
+			c.setRole(WindowID{net, e.Channel}, roleOf(e))
 		case twitch.Reconnect:
 			c.addLine(status, Line{Kind: LineStatus, Text: twitch.Describe(e)})
 		}

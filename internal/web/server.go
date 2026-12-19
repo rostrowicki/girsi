@@ -101,6 +101,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/nicks", s.handleNicks)
 	mux.HandleFunc("GET /api/theme", s.handleTheme)
+	mux.HandleFunc("GET /api/scopes", s.handleScopes)
 	return s.guard(mux)
 }
 
@@ -151,6 +152,7 @@ type windowDTO struct {
 	Name       string `json:"name"`
 	Unread     int    `json:"unread"`
 	Highlights int    `json:"highlights"`
+	Role       string `json:"role,omitempty"`
 }
 
 type stateDTO struct {
@@ -207,7 +209,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	st := stateDTO{Windows: []windowDTO{}, Connected: map[string]bool{}}
 	for _, wi := range s.c.Windows() {
-		st.Windows = append(st.Windows, windowDTO{wi.ID.Net, wi.ID.Name, wi.Unread, wi.Highlights})
+		st.Windows = append(st.Windows, windowDTO{wi.ID.Net, wi.ID.Name, wi.Unread, wi.Highlights, string(wi.Role)})
 		st.Connected[wi.ID.Net] = s.c.Connected(wi.ID.Net)
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -235,6 +237,18 @@ func (s *Server) handleNicks(w http.ResponseWriter, r *http.Request) {
 		out[i] = memberDTO{m.Name, m.Color}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleScopes reports the OAuth scopes of a chatnet's token so the UI can hide commands it cannot run.
+// Failures (no token, offline) yield null so the UI treats the scopes as unknown instead of empty.
+func (s *Server) handleScopes(w http.ResponseWriter, r *http.Request) {
+	scopes, err := s.c.Scopes(r.Context(), r.URL.Query().Get("net"), r.URL.Query().Get("force") == "1")
+	if err != nil {
+		scopes = nil
+	} else if scopes == nil {
+		scopes = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"scopes": scopes})
 }
 
 func (s *Server) handleTheme(w http.ResponseWriter, r *http.Request) {
@@ -376,6 +390,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				d.Kind = "theme"
 			case core.EvLines:
 				d.Kind = "lines"
+			case core.EvRole:
+				d.Kind = "role"
 			}
 			b, _ := json.Marshal(d)
 			fmt.Fprintf(w, "data: %s\n\n", b)

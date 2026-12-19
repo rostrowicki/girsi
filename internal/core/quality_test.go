@@ -30,6 +30,29 @@ func TestModeratorActionsMarkLinesDeleted(t *testing.T) {
 	}
 }
 
+func TestRoleFollowsUserState(t *testing.T) {
+	c := New(&config.Config{Chatnets: map[string]config.Chatnet{"twitch": {Nick: "me", Channels: []string{"#a", "#me"}}}}, Options{})
+	h := c.handler("twitch", "me")
+	feed(t, h,
+		"@badges=moderator/1,subscriber/3;mod=1 :tmi.twitch.tv USERSTATE #a",
+		"@badges=broadcaster/1;mod=0 :tmi.twitch.tv USERSTATE #me",
+	)
+	if r := c.Role(WindowID{"twitch", "#a"}); r != RoleMod {
+		t.Fatalf("#a role = %q", r)
+	}
+	if r := c.Role(WindowID{"twitch", "#me"}); r != RoleBroadcaster {
+		t.Fatalf("#me role = %q", r)
+	}
+	feed(t, h, "@badges=subscriber/3;mod=0 :tmi.twitch.tv USERSTATE #a")
+	if r := c.Role(WindowID{"twitch", "#a"}); r != RoleNone {
+		t.Fatalf("after unmod role = %q", r)
+	}
+	feed(t, h, ":tmi.twitch.tv 001 me :Welcome")
+	if r := c.Role(WindowID{"twitch", "#me"}); r != RoleNone {
+		t.Fatalf("role after reconnect = %q", r)
+	}
+}
+
 func TestIgnoreHidesChatAndPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg := &config.Config{Path: path, Chatnets: map[string]config.Chatnet{"twitch": {Nick: "me", Channels: []string{"#a"}}}}

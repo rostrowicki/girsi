@@ -106,6 +106,7 @@ func (c *Core) resetNicks(net string) {
 	for _, w := range c.windows {
 		if w.id.Net == net {
 			w.nicks = nil
+			w.role = RoleNone
 		}
 	}
 	c.mu.Unlock()

@@ -73,7 +73,17 @@ type window struct {
 	highlights int
 	nicks      map[string]string // lowercase -> display name
 	colors     map[string]string // lowercase -> last Twitch colour seen in chat
+	role       Role              // the logged-in user's role here, from USERSTATE
 }
+
+// Role is the logged-in user's standing in a channel.
+type Role string
+
+const (
+	RoleNone        Role = ""
+	RoleMod         Role = "mod"
+	RoleBroadcaster Role = "broadcaster"
+)
 
 func (w *window) add(l Line) {
 	if len(w.lines) >= scrollback {
@@ -87,6 +97,7 @@ type WindowInfo struct {
 	ID         WindowID
 	Unread     int
 	Highlights int
+	Role       Role
 }
 
 type EventKind int
@@ -99,6 +110,7 @@ const (
 	EvNicks   // the member list of Window changed
 	EvTheme   // the colour theme changed
 	EvLines   // existing lines of Window changed (e.g. marked deleted)
+	EvRole    // the user's role in Window changed
 )
 
 type Event struct {

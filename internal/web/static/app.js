@@ -6,7 +6,7 @@ const MARKS = [["broadcaster", "~"], ["moderator", "@"], ["vip", "%"], ["subscri
 const PALETTE = ["#FF4500", "#2E8B57", "#1E90FF", "#DAA520", "#FF69B4", "#00CED1", "#9ACD32", "#B22222", "#8A2BE2", "#5F9EA0"]; // until the theme is loaded
 
 const $ = (id) => document.getElementById(id);
-const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0, showNicks: false, missed: 0, theme: null };
+const state = { windows: [], connected: {}, cur: null, history: [], histPos: 0, showNicks: false, missed: 0, theme: null, scopes: {} };
 
 const key = (w) => w.net + "\n" + w.name;
 const same = (a, b) => a && b && a.net === b.net && a.name === b.name;
@@ -169,6 +169,7 @@ function renderWindows() {
   const w = state.cur;
   $("wintitle").textContent = w ? w.net + " " + w.name : "";
   $("tools").hidden = !(w && w.name.startsWith("#"));
+  $("chatMenuBtn").hidden = !isMod();
   const on = w && state.connected[w.net];
   $("conn").textContent = on ? "connected" : "offline";
   $("conn").className = "conn " + (on ? "on" : "off");
@@ -185,6 +186,7 @@ async function refreshState() {
   }
   renderWindows();
   refreshNicks();
+  if (state.cur && !state.scopes[state.cur.net]) fetchScopes(state.cur.net);
 }
 
 async function switchTo(w) {
@@ -243,7 +245,7 @@ function onEvent(ev) {
       }
       break;
     }
-    case "opened": case "closed": case "network": refreshState(); break;
+    case "opened": case "closed": case "network": case "role": refreshState(); break;
     case "nicks": if (state.cur && same(w, state.cur)) refreshNicks(); break;
     case "lines": if (state.cur && same(w, state.cur)) loadLines(); break;
     case "theme": loadTheme().then(() => { renderWindows(); loadLines(); refreshNicks(); }); break;
@@ -426,6 +428,7 @@ async function authAction(net, cmd) {
   $("settings").close();
   await switchTo(w);
   await execCmd(cmd, w);
+  state.scopes = {};
 }
 $("cfgClose").onclick = () => $("settings").close();
 $("settingsForm").addEventListener("submit", (e) => { e.preventDefault(); saveSettings(); });
@@ -503,6 +506,59 @@ $("promptCancel").onclick = () => $("prompt").close("cancel");
 
 const cmdNick = (n) => n.replace(/^@/, "");
 
+// ---- Capability gating: the user's role in the channel (from IRC USERSTATE) and the token's OAuth scopes ----
+
+const SC = {
+  bans: "moderator:manage:banned_users", chat: "moderator:manage:chat_messages", modes: "moderator:manage:chat_settings",
+  announce: "moderator:manage:announcements", shout: "moderator:manage:shoutouts",
+  raid: "channel:manage:raids", broadcast: "channel:manage:broadcast", whisper: "user:manage:whispers",
+};
+
+function curRole() {
+  const w = state.cur && state.windows.find((x) => same(x, state.cur));
+  return (w && w.role) || "";
+}
+const isMod = () => curRole() !== "";
+
+async function fetchScopes(net, force) {
+  try {
+    const r = await api("/api/scopes?net=" + encodeURIComponent(net) + (force ? "&force=1" : ""));
+    if (r.scopes) { state.scopes[net] = r.scopes; renderWindows(); }
+  } catch (e) { /* leave unknown */ }
+}
+// Unknown scopes (not fetched yet) are treated as granted so menus are not hidden spuriously.
+const hasScope = (s) => !state.cur || !state.scopes[state.cur.net] || state.scopes[state.cur.net].includes(s);
+
+// g(role, scope, item): role "mod" = moderator or broadcaster, "bc" = broadcaster only.
+const g = (role, scope, item) => ({ ...item, role, scope });
+const roleOk = (r) => !r || r === "any" || (r === "bc" ? curRole() === "broadcaster" : isMod());
+
+// Drops items the user cannot use; headers/separators left without items go too. Adds a login hint when only scopes are missing.
+function gate(items) {
+  let lacking = false;
+  const kept = items.filter((it) => {
+    if (it.sep || it.hdr || !it.role) return true;
+    if (!roleOk(it.role)) return false;
+    if (it.scope && !hasScope(it.scope)) { lacking = true; return false; }
+    return true;
+  });
+  const out = [];
+  kept.forEach((it, i) => {
+    if (it.sep || it.hdr) {
+      const next = kept[i + 1];
+      if (!next || next.sep || (it.sep && out.length === 0)) return;
+      if (it.hdr && next.hdr) return;
+    }
+    out.push(it);
+  });
+  while (out.length && out[out.length - 1].sep) out.pop();
+  if (lacking) {
+    if (out.length) out.push({ sep: true });
+    out.push({ label: "Log in with more permissions…", run: () => authAction(state.cur.net, "/auth login full") });
+  }
+  return out;
+}
+
 // Slash-command runners for the current channel window.
 const run = (text) => () => execCmd(text);
 function runAsk(title, fields, build, opts) {
@@ -513,53 +569,57 @@ function runAsk(title, fields, build, opts) {
 }
 
 function chatMenu() {
-  return [
-    { hdr: "Slow mode" },
-    ...[["Off", "off"], ["5 seconds", "5"], ["30 seconds", "30"], ["2 minutes", "120"]].map(([l, a]) => ({ label: l, run: run("/slow " + a) })),
+  const mod = (scope, item) => g("mod", scope, item);
+  return gate([
+    mod(SC.modes, { hdr: "Slow mode" }),
+    ...[["Off", "off"], ["5 seconds", "5"], ["30 seconds", "30"], ["2 minutes", "120"]].map(([l, a]) => mod(SC.modes, { label: l, run: run("/slow " + a) })),
     { sep: true }, { hdr: "Followers-only" },
-    ...[["Off", "off"], ["All followers", ""], ["10 minutes", "10m"], ["1 hour", "1h"], ["1 day", "1d"]].map(([l, a]) => ({ label: l, run: run("/followers " + a) })),
+    ...[["Off", "off"], ["All followers", ""], ["10 minutes", "10m"], ["1 hour", "1h"], ["1 day", "1d"]].map(([l, a]) => mod(SC.modes, { label: l, run: run("/followers " + a) })),
     { sep: true }, { hdr: "Other modes" },
-    { label: "Subscribers-only on", run: run("/subscribers on") }, { label: "Subscribers-only off", run: run("/subscribers off") },
-    { label: "Emote-only on", run: run("/emoteonly on") }, { label: "Emote-only off", run: run("/emoteonly off") },
-    { label: "Unique chat on", run: run("/uniquechat on") }, { label: "Unique chat off", run: run("/uniquechat off") },
+    mod(SC.modes, { label: "Subscribers-only on", run: run("/subscribers on") }), mod(SC.modes, { label: "Subscribers-only off", run: run("/subscribers off") }),
+    mod(SC.modes, { label: "Emote-only on", run: run("/emoteonly on") }), mod(SC.modes, { label: "Emote-only off", run: run("/emoteonly off") }),
+    mod(SC.modes, { label: "Unique chat on", run: run("/uniquechat on") }), mod(SC.modes, { label: "Unique chat off", run: run("/uniquechat off") }),
     { sep: true },
-    { label: "Clear chat…", danger: true, run: async () => { if (await ask("Clear chat", [], { text: "Remove all messages from " + state.cur.name + " for everyone?", ok: "Clear", danger: true })) execCmd("/clear"); } },
-  ];
+    mod(SC.chat, { label: "Clear chat…", danger: true, run: async () => { if (await ask("Clear chat", [], { text: "Remove all messages from " + state.cur.name + " for everyone?", ok: "Clear", danger: true })) execCmd("/clear"); } }),
+  ]);
 }
 
 function channelMenu() {
-  return [
+  const bc = (scope, item) => g("bc", scope, item);
+  const mod = (scope, item) => g("mod", scope, item);
+  return gate([
     { label: "Stream info", run: run("/stream") },
     { label: "Show title", run: run("/title") }, { label: "Show category", run: run("/game") },
     { sep: true },
-    { label: "Set title…", run: runAsk("Set title", [{ name: "t", label: "Title", required: true }], (v) => "/title " + v.t) },
-    { label: "Set category…", run: runAsk("Set category", [{ name: "g", label: "Category", required: true }], (v) => "/game " + v.g) },
+    bc(SC.broadcast, { label: "Set title…", run: runAsk("Set title", [{ name: "t", label: "Title", required: true }], (v) => "/title " + v.t) }),
+    bc(SC.broadcast, { label: "Set category…", run: runAsk("Set category", [{ name: "g", label: "Category", required: true }], (v) => "/game " + v.g) }),
     { sep: true },
-    { label: "Announcement…", run: runAsk("Announcement", [{ name: "c", label: "Colour", options: ["primary", "blue", "green", "orange", "purple"] }, { name: "t", label: "Text", required: true }], (v) => "/announce " + v.c + " " + v.t) },
-    { label: "Shoutout…", run: runAsk("Shoutout", [{ name: "n", label: "Channel", required: true }], (v) => "/shoutout " + cmdNick(v.n)) },
+    mod(SC.announce, { label: "Announcement…", run: runAsk("Announcement", [{ name: "c", label: "Colour", options: ["primary", "blue", "green", "orange", "purple"] }, { name: "t", label: "Text", required: true }], (v) => "/announce " + v.c + " " + v.t) }),
+    mod(SC.shout, { label: "Shoutout…", run: runAsk("Shoutout", [{ name: "n", label: "Channel", required: true }], (v) => "/shoutout " + cmdNick(v.n)) }),
     { sep: true },
-    { label: "Raid…", run: runAsk("Raid", [{ name: "n", label: "Target channel", required: true }], (v) => "/raid " + cmdNick(v.n), { text: "Only works from your own channel.", ok: "Raid" }) },
-    { label: "Cancel raid", run: run("/unraid") },
-  ];
+    bc(SC.raid, { label: "Raid…", run: runAsk("Raid", [{ name: "n", label: "Target channel", required: true }], (v) => "/raid " + cmdNick(v.n), { text: "Only works from your own channel.", ok: "Raid" }) }),
+    bc(SC.raid, { label: "Cancel raid", run: run("/unraid") }),
+  ]);
 }
 
 function userMenu(nick) {
   const input = $("input");
-  return [
+  const mod = (scope, item) => g("mod", scope, item);
+  return gate([
     { hdr: nick },
     { label: "Mention", run: () => { input.value += (input.value && !input.value.endsWith(" ") ? " " : "") + "@" + nick + " "; input.focus(); } },
-    { label: "Whisper…", run: runAsk("Whisper to " + nick, [{ name: "t", label: "Message", required: true }], (v) => "/w " + nick + " " + v.t) },
+    { label: "Whisper…", scope: SC.whisper, role: "any", run: runAsk("Whisper to " + nick, [{ name: "t", label: "Message", required: true }], (v) => "/w " + nick + " " + v.t) },
     { label: "Open on twitch.tv", run: () => window.open("https://www.twitch.tv/" + encodeURIComponent(nick.toLowerCase()), "_blank", "noopener,noreferrer") },
     { sep: true }, { hdr: "Moderation" },
-    ...[["Timeout 1 minute", "1m"], ["Timeout 10 minutes", "10m"], ["Timeout 1 hour", "1h"], ["Timeout 1 day", "1d"]].map(([l, d]) => ({ label: l, run: run("/timeout " + nick + " " + d) })),
-    { label: "Timeout…", run: runAsk("Timeout " + nick, [{ name: "d", label: "Duration (e.g. 600, 10m, 2h, 1d)", value: "10m", required: true }, { name: "r", label: "Reason" }], (v) => "/timeout " + nick + " " + v.d + " " + v.r) },
-    { label: "Ban…", danger: true, run: runAsk("Ban " + nick, [{ name: "r", label: "Reason" }], (v) => "/ban " + nick + " " + v.r, { ok: "Ban", danger: true }) },
-    { label: "Unban / untimeout", run: run("/unban " + nick) },
-    { label: "Delete latest message", run: run("/delete " + nick) },
-    { label: "Shoutout", run: run("/shoutout " + nick) },
+    ...[["Timeout 1 minute", "1m"], ["Timeout 10 minutes", "10m"], ["Timeout 1 hour", "1h"], ["Timeout 1 day", "1d"]].map(([l, d]) => mod(SC.bans, { label: l, run: run("/timeout " + nick + " " + d) })),
+    mod(SC.bans, { label: "Timeout…", run: runAsk("Timeout " + nick, [{ name: "d", label: "Duration (e.g. 600, 10m, 2h, 1d)", value: "10m", required: true }, { name: "r", label: "Reason" }], (v) => "/timeout " + nick + " " + v.d + " " + v.r) }),
+    mod(SC.bans, { label: "Ban…", danger: true, run: runAsk("Ban " + nick, [{ name: "r", label: "Reason" }], (v) => "/ban " + nick + " " + v.r, { ok: "Ban", danger: true }) }),
+    mod(SC.bans, { label: "Unban / untimeout", run: run("/unban " + nick) }),
+    mod(SC.chat, { label: "Delete latest message", run: run("/delete " + nick) }),
+    mod(SC.shout, { label: "Shoutout", run: run("/shoutout " + nick) }),
     { sep: true },
     { label: "Ignore", run: run("/ignore " + nick) }, { label: "Stop ignoring", run: run("/unignore " + nick) },
-  ];
+  ]);
 }
 
 $("chatMenuBtn").onclick = (e) => showMenu(e.currentTarget, chatMenu());
