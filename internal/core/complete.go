@@ -8,8 +8,9 @@ import (
 )
 
 var commandNames = []string{
-	"auth", "config", "connect", "disconnect", "exit", "help", "join", "keys", "leave", "me", "msg", "names", "part",
-	"quit", "raw", "say", "set", "theme", "token", "who", "win", "window",
+	"auth", "ban", "clear", "config", "connect", "delete", "disconnect", "emoteonly", "exit", "followers", "help", "join", "keys",
+	"leave", "me", "msg", "names", "part", "quit", "raw", "say", "set", "slow", "subscribers", "theme", "timeout", "token",
+	"unban", "uniquechat", "untimeout", "who", "win", "window",
 }
 
 // Complete returns tab-completion candidates for the last word of input typed in window id.

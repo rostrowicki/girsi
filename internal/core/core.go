@@ -12,6 +12,7 @@ import (
 
 	"github.com/rostrowicki/girsi/internal/config"
 	"github.com/rostrowicki/girsi/internal/conn"
+	"github.com/rostrowicki/girsi/internal/helix"
 	"github.com/rostrowicki/girsi/internal/irc"
 	"github.com/rostrowicki/girsi/internal/twitch"
 	"github.com/rostrowicki/girsi/internal/twitchauth"
@@ -28,6 +29,8 @@ type Options struct {
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
 	// Auth overrides the Twitch OAuth client (tests).
 	Auth *twitchauth.Client
+	// Helix overrides the Twitch REST client (tests).
+	Helix *helix.Client
 }
 
 type network struct {
@@ -52,6 +55,8 @@ type Core struct {
 	subMu sync.Mutex
 	subs  map[int]chan Event
 	subID int
+
+	userIDs map[string]string // login -> Helix user id (guarded by mu)
 }
 
 func New(cfg *config.Config, opts Options) *Core {
@@ -302,7 +307,7 @@ func (c *Core) handler(net, nick string) func(*irc.Message) {
 			if added {
 				c.emit(Event{Kind: EvNicks, Window: WindowID{net, e.Channel}})
 			}
-			l := Line{Time: e.Time, Kind: LineChat, Nick: e.DisplayName, Color: e.Color, Badges: e.Badges,
+			l := Line{Time: e.Time, Kind: LineChat, Nick: e.DisplayName, Color: e.Color, Badges: e.Badges, ID: e.ID,
 				Emotes: e.Emotes, Text: e.Text, Bits: e.Bits, Highlight: mentions(e.Text, nick)}
 			if e.Action {
 				l.Kind = LineAction

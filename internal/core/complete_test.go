@@ -23,7 +23,7 @@ func TestComplete(t *testing.T) {
 		want      []string
 	}{
 		{"/jo", 0, []string{"/join"}},
-		{"/s", 0, []string{"/say", "/set"}},
+		{"/s", 0, []string{"/say", "/set", "/slow", "/subscribers"}},
 		{"/join #b", 6, []string{"#beta"}},
 		{"/part ", 6, []string{"#alpha", "#beta"}},
 		{"/connect tw", 9, []string{"twitch"}},

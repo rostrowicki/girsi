@@ -90,7 +90,7 @@ func (c *Core) storeTokens(name string, t twitchauth.Token) error {
 	return nil
 }
 
-const authUsage = "usage: /auth login | status | refresh"
+const authUsage = "usage: /auth login [mod] | status | refresh  (login mod also requests the moderation scopes)"
 
 func (c *Core) authCommand(ctx context.Context, id WindowID, args string) error {
 	c.mu.Lock()
@@ -102,12 +102,17 @@ func (c *Core) authCommand(ctx context.Context, id WindowID, args string) error 
 	chat := n.cfg
 	c.mu.Unlock()
 
-	switch strings.ToLower(strings.TrimSpace(args)) {
+	sub, mode, _ := strings.Cut(strings.ToLower(strings.TrimSpace(args)), " ")
+	switch sub {
 	case "login":
+		scopes, err := twitchauth.ScopesFor(strings.TrimSpace(mode))
+		if err != nil {
+			return err
+		}
 		if chat.ClientID == "" {
 			return fmt.Errorf("no client id: register an application (public client type) at dev.twitch.tv/console, then /set client_id <id>")
 		}
-		go c.authLogin(id)
+		go c.authLogin(id, scopes)
 		return nil
 	case "status":
 		if chat.ResolveToken() == "" {
@@ -148,19 +153,19 @@ func setOrNot(s string) string {
 }
 
 // authLogin runs the device-code flow in the background, reporting progress in window id.
-func (c *Core) authLogin(id WindowID) {
+func (c *Core) authLogin(id WindowID, scopes []string) {
 	c.mu.Lock()
 	ctx, cfg := c.ctx, c.nets[id.Net].cfg
 	c.mu.Unlock()
 
-	dc, err := c.authClient().StartDevice(ctx, cfg.ClientID, twitchauth.DefaultScopes)
+	dc, err := c.authClient().StartDevice(ctx, cfg.ClientID, scopes)
 	if err != nil {
 		c.addLine(id, Line{Kind: LineError, Text: "auth login: " + err.Error()})
 		return
 	}
 	c.status(id, "Open %s and enter the code %s (waiting up to %d min; authorise with the account %q)",
 		dc.VerificationURI, dc.UserCode, dc.ExpiresIn/60, cfg.Nick)
-	t, err := c.authClient().Poll(ctx, cfg.ClientID, twitchauth.DefaultScopes, dc)
+	t, err := c.authClient().Poll(ctx, cfg.ClientID, scopes, dc)
 	if err != nil {
 		c.addLine(id, Line{Kind: LineError, Text: "auth login: " + err.Error()})
 		return

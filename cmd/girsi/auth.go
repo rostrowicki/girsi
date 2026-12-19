@@ -15,7 +15,7 @@ import (
 )
 
 const authUsage = `usage:
-  girsi auth login [-client-id ID] [-chatnet NAME]   device-code login; saves token, refresh token and client id
+  girsi auth login [-client-id ID] [-chatnet NAME] [-scopes chat|mod]   device-code login; saves token, refresh token and client id
   girsi auth status [-chatnet NAME]                  validate the stored token
   girsi auth refresh [-chatnet NAME]                 refresh the access token now
 
@@ -29,6 +29,7 @@ func runAuth(cfg *config.Config, args []string) error {
 	fs := flag.NewFlagSet("auth "+args[0], flag.ContinueOnError)
 	clientID := fs.String("client-id", "", "Twitch application client id (saved to the config)")
 	net := fs.String("chatnet", "twitch", "chatnet to update")
+	mode := fs.String("scopes", "chat", "login scopes: chat, or mod to add moderation (ban/timeout/delete/chat modes)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -48,13 +49,17 @@ func runAuth(cfg *config.Config, args []string) error {
 		if n.ClientID == "" {
 			return errors.New("no client id: pass -client-id or run `girsi config set " + *net + ".client_id <id>`\n" + authUsage)
 		}
-		dc, err := c.StartDevice(ctx, n.ClientID, twitchauth.DefaultScopes)
+		scopes, err := twitchauth.ScopesFor(*mode)
+		if err != nil {
+			return err
+		}
+		dc, err := c.StartDevice(ctx, n.ClientID, scopes)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("Open %s and enter the code %s\nAuthorise with the account that should chat (%s). Waiting up to %d min...\n",
 			dc.VerificationURI, dc.UserCode, orDash(n.Nick), dc.ExpiresIn/60)
-		t, err := c.Poll(ctx, n.ClientID, twitchauth.DefaultScopes, dc)
+		t, err := c.Poll(ctx, n.ClientID, scopes, dc)
 		if err != nil {
 			return err
 		}

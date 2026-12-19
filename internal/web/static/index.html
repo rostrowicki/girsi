@@ -9,14 +9,14 @@
 <body>
 <div id="app">
   <nav id="windows" aria-label="Windows"></nav>
-  <div id="mid">
+  <main>
+    <header id="title"><span id="conn" class="conn off">offline</span><span id="wintitle"></span><button id="nicksBtn" type="button" title="Members (Alt+N)">members</button><button id="settingsBtn" type="button" title="Settings">⚙ settings</button></header>
     <div id="log" role="log" aria-live="polite"></div>
-    <aside id="nicks" aria-label="Members" hidden></aside>
-  </div>
-  <form id="form" autocomplete="off">
-    <input id="input" maxlength="500" placeholder="Message or /command (try /help)" autofocus>
-  </form>
-  <footer id="status"><span id="conn" class="conn off">offline</span><span id="wintitle"></span><button id="nicksBtn" type="button" title="Members (Alt+N)">members</button><button id="settingsBtn" type="button" title="Settings">⚙ settings</button></footer>
+    <form id="form" autocomplete="off">
+      <input id="input" maxlength="500" placeholder="Message or /command (try /help)" autofocus>
+    </form>
+  </main>
+  <aside id="nicks" aria-label="Members" hidden></aside>
 </div>
 <dialog id="settings">
   <form id="settingsForm" method="dialog" autocomplete="off">

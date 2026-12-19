@@ -21,12 +21,6 @@ function applyTheme(t) {
 
 async function loadTheme() { applyTheme(await api("/api/theme")); }
 
-// Black or white text for a #rrggbb background.
-function contrast(bg) {
-  const n = parseInt(bg.slice(1), 16);
-  return (299 * (n >> 16) + 587 * ((n >> 8) & 255) + 114 * (n & 255)) / 1000 > 140 ? "#000000" : "#ffffff";
-}
-
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
     method: "POST",
@@ -112,25 +106,25 @@ async function loadLines() {
   log.scrollTop = log.scrollHeight;
 }
 
-// Tabs as in the TUI: own background per tab from the theme, the Twitch status tab is purple text without background.
+// Windows list on the left (web layout); each tab keeps its theme colour as a stripe, the Twitch status tab is purple.
 function renderWindows() {
   const nav = $("windows");
   nav.replaceChildren();
-  const multi = new Set(state.windows.map((w) => w.net)).size > 1;
+  let lastNet = null;
   const t = state.theme;
   state.windows.forEach((w, i) => {
+    if (w.net !== lastNet) { nav.append(span("net", w.net)); lastNet = w.net; }
     const b = document.createElement("button");
-    b.className = (same(w, state.cur) ? "current " : "") + (w.highlights ? "hl" : "");
-    const name = w.name === "(status)" ? w.net : multi ? w.net + "/" + w.name : w.name;
-    const mark = w.highlights ? " !" + w.highlights : w.unread ? " +" + w.unread : "";
-    b.textContent = (i + 1) + ":" + name + mark;
+    b.className = (same(w, state.cur) ? "current " : "") + (w.highlights ? "hl" : w.unread ? "unread" : "");
+    const label = span("", (i + 1) + ":" + (w.name === "(status)" ? "status" : w.name));
     if (w.name === "(status)" && w.net.toLowerCase() === "twitch") {
-      b.style.color = t ? t.twitchPurple : "#9146FF";
+      label.style.color = t ? t.twitchPurple : "#9146FF";
     } else if (t && t.tabs.length) {
-      const bg = t.tabs[i % t.tabs.length];
-      b.style.background = bg;
-      b.style.color = contrast(bg);
+      b.style.borderLeftColor = t.tabs[i % t.tabs.length];
     }
+    b.append(label);
+    if (w.highlights) b.append(span("badge", "!" + w.highlights));
+    else if (w.unread) b.append(span("badge", "+" + w.unread));
     b.onclick = () => switchTo(w);
     nav.append(b);
   });

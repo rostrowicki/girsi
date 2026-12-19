@@ -41,6 +41,7 @@ type Line struct {
 	Text      string
 	Bits      int
 	Highlight bool
+	ID        string // Twitch message id (chat lines)
 }
 
 // Plain renders the line without timestamp.

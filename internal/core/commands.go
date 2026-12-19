@@ -27,7 +27,14 @@ const helpText = `Commands:
   /set key value        change a setting, e.g. /set nick mylogin, /set channels a,b (keys: nick token
                         address tls token_env autoconnect channels; or chatnet.key, or log_dir)
   /token oauth-token    store the OAuth token in the config file and connect if ready
-  /auth login|status|refresh  device-code login (needs client_id), token check, manual refresh
+  /auth login [mod]|status|refresh  device-code login (needs client_id; mod adds moderation scopes), token check, refresh
+  /ban nick [reason]    ban a user (moderators; needs /auth login mod)
+  /timeout nick [dur] [reason]  time out, default 10m (600, 10m, 2h, 1d)
+  /unban nick           lift a ban or timeout (also /untimeout)
+  /delete nick          delete that user's latest message in this window
+  /clear                clear the chat
+  /slow [secs|off]  /followers [dur|off]  /subscribers [on|off]  /emoteonly [on|off]  /uniquechat [on|off]
+                        chat modes; no argument turns the mode on
   /win [N|#channel]     list windows, or switch to one by number or name
   /theme [name]         list colour themes or switch (saved as theme in the config)
   /keys                 show key bindings
@@ -46,7 +53,7 @@ const keysText = `Key bindings (TUI):
   Enter                 send
   Tab / Shift+Tab       complete commands, chatnets, setting keys, #channels and nicks (cycles)
   Ctrl+C                quit
-Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Alt+N member list, desktop notification on a mention in a background tab, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a tab in the bar at the top.
+Web UI: Alt+1 .. Alt+9 jump to window N, Alt+W leave the current channel, Alt+N member list, desktop notification on a mention in a background tab, Tab/Shift+Tab complete, Up/Down input history, Enter send; click a window in the list on the left.
 Line mode (-plain): no key bindings; use /win N or /win #channel.`
 
 // Exec runs user input typed in window id: a /command or a chat message.
@@ -120,6 +127,10 @@ func (c *Core) exec(ctx context.Context, id WindowID, input string) error {
 		return c.namesCommand(id)
 	case "auth":
 		return c.authCommand(ctx, id, args)
+	case "ban", "timeout", "unban", "untimeout", "delete", "clear",
+		"slow", "followers", "subscribers", "emoteonly", "uniquechat":
+		_, err := c.modCommand(ctx, id, strings.ToLower(cmd), args)
+		return err
 	case "keys", "keymap":
 		for _, l := range strings.Split(keysText, "\n") {
 			c.addLine(id, Line{Kind: LineStatus, Text: l})

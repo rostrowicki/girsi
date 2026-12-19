@@ -71,3 +71,17 @@ girsi auth refresh                 # refresh now
 ```
 
 `login` prints a verification URL and a code; authorise with the chatting account. With `client_id` and `refresh_token` stored, every connection attempt (including reconnects) validates the token and refreshes it when it is invalid or has under 10 minutes left; the rotated tokens are written back to the config immediately. A rejected refresh token stops reconnecting and asks for `/auth login`. `client_secret` is only needed for Confidential applications (set it manually with `config set`). Tokens without a refresh token (e.g. from third-party generators) keep working until they expire.
+
+### Moderation (Helix)
+
+Twitch removed the IRC moderation commands, so girsi calls the REST API. Log in once with the extra scopes (`girsi auth login -scopes mod`, or `/auth login mod`); you must be a moderator (or the broadcaster) of the channel.
+
+| Command | Effect |
+|---|---|
+| `/ban nick [reason]` | permanent ban |
+| `/timeout nick [duration] [reason]` | timeout, default 10m (`600`, `10m`, `2h`, `1d`, max 2w) |
+| `/unban nick` (`/untimeout`) | lift a ban or timeout |
+| `/delete nick` | delete that user's latest message in the window |
+| `/clear` | clear chat |
+| `/slow [secs\|off]`, `/followers [duration\|off]` | slow / followers-only mode |
+| `/subscribers`, `/emoteonly`, `/uniquechat` `[on\|off]` | chat modes (no argument turns the mode on) |
